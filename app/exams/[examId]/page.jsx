@@ -1,32 +1,63 @@
 // app/exams/[examId]/page.jsx
 'use client';
 
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Suspense, useMemo, useState } from 'react';
 import SiteHeader from '@/components/SiteHeader';
 import Guard from '@/components/Guard';
-import { PAPERS, getExam } from '@/lib/data';
+import { fetchExamById } from '@/lib/data';
 
 function ExamDetailContent() {
   const { examId } = useParams();
-  const exam = getExam(examId);
-
+  const [exam, setExam] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [year, setYear] = useState('all');
   const [difficulty, setDifficulty] = useState('all');
 
+  useEffect(() => {
+    let active = true;
+    fetchExamById(examId)
+      .then((res) => {
+        if (active) setExam(res);
+      })
+      .catch(() => {
+        if (active) setExam(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [examId]);
+
   const papers = useMemo(() => {
     if (!exam) return [];
-    return PAPERS.filter((p) => p.examId === exam.id)
+    return exam.papers
       .filter((p) => (year === 'all' ? true : p.year === Number(year)))
       .filter((p) => (difficulty === 'all' ? true : p.difficulty === difficulty));
   }, [exam, year, difficulty]);
+
+  if (loading) {
+    return (
+      <Guard>
+        <SiteHeader />
+        <main className="page">
+          <p className="lede">Loading examination…</p>
+        </main>
+      </Guard>
+    );
+  }
 
   if (!exam) {
     return (
       <Guard>
         <SiteHeader />
         <main className="page">
+          <Link href="/exams" className="back-link">
+            ← All examinations
+          </Link>
           <p className="lede">That examination does not exist.</p>
         </main>
       </Guard>
@@ -38,14 +69,14 @@ function ExamDetailContent() {
   return (
     <Guard>
       <SiteHeader />
-      <main className="page">
+      <main className="page" style={{ '--exam-accent': exam.accentColor }}>
         <Link href="/exams" className="back-link">
           ← All examinations
         </Link>
 
         <div className="split">
           <aside className="split-aside">
-            <p className="eyebrow">{exam.code}</p>
+            <p className="eyebrow eyebrow-accent">{exam.code}</p>
             <h1 className="display-2 exam-title">{exam.name}</h1>
             <p className="lede">{exam.blurb}</p>
 
@@ -87,11 +118,11 @@ function ExamDetailContent() {
 
             <div className="aside-meta">
               <div>
-                <span className="mono muted">{exam.sections.length}</span>
+                <span className="mono muted">{exam.sectionCount}</span>
                 <span className="aside-meta-k">Sections</span>
               </div>
               <div>
-                <span className="mono muted">{exam.bank.length}</span>
+                <span className="mono muted">{exam.questionCount}</span>
                 <span className="aside-meta-k">Questions</span>
               </div>
             </div>
@@ -113,12 +144,14 @@ function ExamDetailContent() {
                       <span className="paper-year mono">{p.year}</span>
                       <h3 className="paper-title">{p.title}</h3>
                       <p className="paper-meta mono">
-                        {p.questions.length} questions · {p.sections.length} sections ·{' '}
+                        {p.questionCount} questions · {p.sections.length} sections ·{' '}
                         {p.durationMin} min · {p.timerMode} timer
                       </p>
                     </div>
                     <div className="paper-row-side">
-                      <span className="pill">{p.difficulty}</span>
+                      <span className={`pill pill-diff pill-${p.difficulty.toLowerCase()}`}>
+                        {p.difficulty}
+                      </span>
                       <span className="paper-go">Begin →</span>
                     </div>
                   </Link>
@@ -134,7 +167,7 @@ function ExamDetailContent() {
 
 export default function ExamDetailPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<div className="boot" />}>
       <ExamDetailContent />
     </Suspense>
   );

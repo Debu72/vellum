@@ -1,7 +1,7 @@
 // components/QuizRunner.jsx
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { fmtTime } from '@/lib/format';
@@ -24,9 +24,15 @@ export default function QuizRunner({ paper }) {
   );
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef(0);
   const finishedRef = useRef(false);
+
+  useEffect(() => {
+    startedAt.current = Date.now();
+  }, []);
 
   const section = sections[secIdx];
   const remaining = mode === 'total' ? totalLeft : sectionLeft[section.id];
@@ -34,73 +40,86 @@ export default function QuizRunner({ paper }) {
   const answeredCount = questions.filter((q) => answers[q.id] != null).length;
   const markedCount = Object.keys(marked).filter((k) => marked[k]).length;
 
+  /* ------------------------------------------------------------- finishing */
+  const finish = useCallback(
+    async (reason) => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      setSubmitting(true);
+      setSubmitError('');
+
+      const answered = questions.filter((q) => answers[q.id] != null);
+      const correct = questions.filter((q) => answers[q.id] === q.answer);
+
+      const attempt = {
+        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        paperId: paper.id,
+        examId: paper.examId,
+        examName: paper.examName,
+        paperTitle: paper.title,
+        year: paper.year,
+        difficulty: paper.difficulty,
+        submittedAt: Date.now(),
+        reason,
+        durationUsed: Math.round((Date.now() - startedAt.current) / 1000),
+        total: questions.length,
+        correct: correct.length,
+        incorrect: answered.length - correct.length,
+        unattempted: questions.length - answered.length,
+        answers,
+        sections: sections.map((s) => {
+          const qs = questions.filter((q) => q.sectionId === s.id);
+          return {
+            id: s.id,
+            name: s.name,
+            total: qs.length,
+            correct: qs.filter((q) => answers[q.id] === q.answer).length,
+          };
+        }),
+      };
+
+      try {
+        await saveAttempt(attempt);
+        router.push(`/results/${attempt.id}`);
+      } catch (err) {
+        finishedRef.current = false;
+        setSubmitting(false);
+        setSubmitError(err?.message || 'Could not save attempt to database.');
+      }
+    },
+    [answers, paper, questions, router, saveAttempt, sections]
+  );
+
   /* ------------------------------------------------------------- countdown */
   useEffect(() => {
     if (finishedRef.current || remaining <= 0) return;
     const t = setTimeout(() => {
-      if (mode === 'total') setTotalLeft((v) => v - 1);
-      else setSectionLeft((prev) => ({ ...prev, [section.id]: prev[section.id] - 1 }));
+      if (mode === 'total') {
+        if (totalLeft <= 1) {
+          setTotalLeft(0);
+          finish('time');
+        } else {
+          setTotalLeft((v) => v - 1);
+        }
+      } else {
+        const curLeft = sectionLeft[section.id];
+        if (curLeft <= 1) {
+          setSectionLeft((prev) => ({ ...prev, [section.id]: 0 }));
+          if (secIdx < sections.length - 1) {
+            const next = secIdx + 1;
+            setSecIdx(next);
+            const first = questions.findIndex((q) => q.sectionId === sections[next].id);
+            if (first >= 0) setQIdx(first);
+          } else {
+            finish('time');
+          }
+        } else {
+          setSectionLeft((prev) => ({ ...prev, [section.id]: prev[section.id] - 1 }));
+        }
+      }
     }, 1000);
     return () => clearTimeout(t);
-  }, [remaining, mode, section.id]);
-
-  /* --------------------------------------------------- time-out behaviour */
-  useEffect(() => {
-    if (finishedRef.current || remaining > 0) return;
-
-    if (mode === 'total') {
-      finish('time');
-      return;
-    }
-    if (secIdx < sections.length - 1) {
-      const next = secIdx + 1;
-      setSecIdx(next);
-      const first = questions.findIndex((q) => q.sectionId === sections[next].id);
-      if (first >= 0) setQIdx(first);
-    } else {
-      finish('time');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining]);
-
-  /* ------------------------------------------------------------- finishing */
-  function finish(reason) {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-
-    const answered = questions.filter((q) => answers[q.id] != null);
-    const correct = questions.filter((q) => answers[q.id] === q.answer);
-
-    const attempt = {
-      id: `att_${Date.now()}`,
-      paperId: paper.id,
-      examId: paper.examId,
-      examName: paper.examName,
-      paperTitle: paper.title,
-      year: paper.year,
-      difficulty: paper.difficulty,
-      submittedAt: Date.now(),
-      reason,
-      durationUsed: Math.round((Date.now() - startedAt.current) / 1000),
-      total: questions.length,
-      correct: correct.length,
-      incorrect: answered.length - correct.length,
-      unattempted: questions.length - answered.length,
-      answers,
-      sections: sections.map((s) => {
-        const qs = questions.filter((q) => q.sectionId === s.id);
-        return {
-          id: s.id,
-          name: s.name,
-          total: qs.length,
-          correct: qs.filter((q) => answers[q.id] === q.answer).length,
-        };
-      }),
-    };
-
-    saveAttempt(attempt);
-    router.push(`/results/${attempt.id}`);
-  }
+  }, [remaining, mode, section.id, totalLeft, sectionLeft, secIdx, sections, questions, finish]);
 
   /* ------------------------------------------------------------ navigation */
   const goTo = (index, sectionIndex) => {
@@ -123,7 +142,7 @@ export default function QuizRunner({ paper }) {
   };
 
   return (
-    <div className="qz">
+    <div className="qz" style={{ '--exam-accent': paper.accentColor || '#2952cc' }}>
       <header className="qz-top">
         <div className="qz-left">
           <span className="qz-exam mono">
@@ -298,7 +317,7 @@ export default function QuizRunner({ paper }) {
       </div>
 
       {confirmOpen && (
-        <div className="overlay" onClick={() => setConfirmOpen(false)}>
+        <div className="overlay" onClick={() => !submitting && setConfirmOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <p className="eyebrow">Confirm</p>
             <h2 className="display-3">Submit this paper?</h2>
@@ -313,12 +332,26 @@ export default function QuizRunner({ paper }) {
               <div className="row"><span>Time remaining</span><span className="mono">{fmtTime(remaining)}</span></div>
             </div>
 
+            {submitError && (
+              <p className="auth-hint auth-error" role="alert">
+                {submitError}
+              </p>
+            )}
+
             <div className="modal-actions">
-              <button className="btn btn-ghost" onClick={() => setConfirmOpen(false)}>
+              <button
+                className="btn btn-ghost"
+                disabled={submitting}
+                onClick={() => setConfirmOpen(false)}
+              >
                 Keep going
               </button>
-              <button className="btn btn-primary" onClick={() => finish('manual')}>
-                Submit paper
+              <button
+                className="btn btn-primary"
+                disabled={submitting}
+                onClick={() => finish('manual')}
+              >
+                {submitting ? 'Submitting…' : 'Submit paper'}
               </button>
             </div>
           </div>

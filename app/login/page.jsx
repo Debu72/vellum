@@ -4,9 +4,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { fetchArchiveStats } from '@/lib/data';
 
 export default function LoginPage() {
-  const { user, ready, signIn } = useAuth();
+  const { user, ready, signIn, signUp } = useAuth();
   const router = useRouter();
 
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
@@ -14,17 +15,60 @@ export default function LoginPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [stats, setStats] = useState({
+    examsCount: null,
+    papersCount: null,
+    questionsCount: null,
+  });
 
   useEffect(() => {
     if (ready && user) router.replace('/exams');
   }, [ready, user, router]);
 
-  const submit = (e) => {
+  useEffect(() => {
+    let active = true;
+    fetchArchiveStats().then((res) => {
+      if (!active) return;
+      setStats({
+        examsCount: res.examsCount,
+        papersCount: res.papersCount,
+        questionsCount: res.questionsCount,
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const submit = async (e) => {
     e.preventDefault();
-    if (!email) return;
-    signIn({ email, name, role: mode === 'signup' ? role : undefined });
-    router.push('/exams');
+    if (!email || !password) return;
+    setError('');
+    setNotice('');
+    setSubmitting(true);
+
+    try {
+      const res =
+        mode === 'signup'
+          ? await signUp({ email, password, name, role })
+          : await signIn({ email, password });
+
+      if (res?.error) {
+        setError(res.error);
+      } else if (res?.needsConfirmation) {
+        setNotice('Account created. Check your email to confirm before signing in.');
+      } else {
+        router.push('/exams');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const fmtStat = (v) => (v === null ? '—' : v.toLocaleString());
 
   return (
     <div className="auth">
@@ -37,7 +81,7 @@ export default function LoginPage() {
         </div>
 
         <div className="auth-left-mid">
-          <p className="eyebrow eyebrow-invert">Examination archive · 2022—2024</p>
+          <p className="eyebrow eyebrow-invert">Examination archive</p>
           <h1 className="display auth-display">
             Sit the paper.
             <br />
@@ -51,15 +95,17 @@ export default function LoginPage() {
 
         <div className="auth-left-bottom">
           <div className="auth-stat">
-            <span className="auth-stat-v">1,240</span>
+            <span className="auth-stat-v">{fmtStat(stats.questionsCount)}</span>
             <span className="auth-stat-k">Questions</span>
           </div>
           <div className="auth-stat">
-            <span className="auth-stat-v">38</span>
+            <span className="auth-stat-v">{fmtStat(stats.papersCount)}</span>
             <span className="auth-stat-k">Papers</span>
           </div>
           <div className="auth-stat">
-            <span className="auth-stat-v">04</span>
+            <span className="auth-stat-v">
+              {stats.examsCount === null ? '—' : String(stats.examsCount).padStart(2, '0')}
+            </span>
             <span className="auth-stat-k">Examinations</span>
           </div>
         </div>
@@ -99,7 +145,7 @@ export default function LoginPage() {
                 className="input"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Aarav Mehta"
+                placeholder="Your full name"
                 autoComplete="name"
               />
             </div>
@@ -113,7 +159,7 @@ export default function LoginPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@vellum.app"
+              placeholder="name@example.com"
               autoComplete="email"
               required
             />
@@ -129,6 +175,8 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+              required
+              minLength={6}
             />
           </div>
 
@@ -156,14 +204,22 @@ export default function LoginPage() {
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary btn-block">
-            {mode === 'signin' ? 'Sign in' : 'Create account'} →
-          </button>
+          {error && (
+            <p className="auth-hint auth-error" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="auth-hint auth-notice" role="status">
+              {notice}
+            </p>
+          )}
 
-          <p className="auth-hint">
-            Demo: any email works. Use an address containing <code>admin</code>{' '}
-            to sign in as an administrator.
-          </p>
+          <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+            {submitting
+              ? 'Please wait…'
+              : `${mode === 'signin' ? 'Sign in' : 'Create account'} →`}
+          </button>
         </form>
       </main>
     </div>

@@ -1,42 +1,136 @@
 // app/exams/page.jsx
 'use client';
 
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import SiteHeader from '@/components/SiteHeader';
 import Guard from '@/components/Guard';
-import { EXAMS } from '@/lib/data';
+import { fetchExams } from '@/lib/data';
 
-export default function ExamsPage() {
+function ExamsContent() {
+  const searchParams = useSearchParams();
+  const urlQuery = searchParams.get('q') || '';
+
+  const [typedQuery, setTypedQuery] = useState(null);
+  const query = typedQuery !== null ? typedQuery : urlQuery;
+  const setQuery = (val) => setTypedQuery(val);
+
+  const [exams, setExams] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchExams()
+      .then((list) => {
+        if (!active) return;
+        setExams(list);
+        setError('');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err?.message || 'Failed to load examinations from database.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return exams;
+    return exams.filter(
+      (exam) =>
+        exam.name.toLowerCase().includes(q) ||
+        exam.code.toLowerCase().includes(q) ||
+        exam.blurb.toLowerCase().includes(q) ||
+        exam.papers.some(
+          (p) =>
+            p.title.toLowerCase().includes(q) ||
+            String(p.year).includes(q) ||
+            p.difficulty.toLowerCase().includes(q)
+        )
+    );
+  }, [exams, query]);
+
   return (
     <Guard>
-      <SiteHeader />
+      <SiteHeader searchQuery={query} onSearchChange={setQuery} />
       <main className="page">
         <header className="page-head">
           <p className="eyebrow">Archive</p>
           <h1 className="display-2">Examinations</h1>
           <p className="lede">
-            Four paper trails. Choose one to drill into its years and difficulty tiers.
+            {loading
+              ? 'Loading examinations from Supabase…'
+              : exams.length > 0
+              ? `${exams.length} examination ${exams.length === 1 ? 'track' : 'tracks'} available. Choose one to drill into its years and difficulty tiers.`
+              : 'No examinations found in the database yet.'}
           </p>
         </header>
 
-        <div className="exam-grid">
-          {EXAMS.map((exam, i) => (
-            <Link key={exam.id} href={`/exams/${exam.id}`} className="exam-card">
-              <div className="exam-card-top">
-                <span className="mono muted">{String(i + 1).padStart(2, '0')}</span>
-                <span className="arrow">→</span>
-              </div>
-              <h2 className="exam-card-title">{exam.name}</h2>
-              <p className="exam-card-blurb">{exam.blurb}</p>
-              <div className="exam-card-meta">
-                <span>{exam.papers.length} papers</span>
-                <span className="dot-sep" />
-                <span>{exam.bank.length} questions</span>
-              </div>
-            </Link>
-          ))}
-        </div>
+        {error && (
+          <div className="db-banner" role="alert">
+            <strong>Database not ready:</strong> {error}. Run{' '}
+            <code>supabase/schema.sql</code> in your Supabase SQL Editor to create
+            and seed the tables.
+          </div>
+        )}
+
+        {!loading && !error && exams.length === 0 && (
+          <p className="empty">
+            No examinations in the database yet. Create one in the Admin console or
+            run <code>supabase/schema.sql</code>.
+          </p>
+        )}
+
+        {!loading && !error && exams.length > 0 && filtered.length === 0 && (
+          <p className="empty">
+            No examinations match “{query.trim()}”.{' '}
+            <button className="link-inline" onClick={() => setQuery('')}>
+              Clear search
+            </button>
+          </p>
+        )}
+
+        {filtered.length > 0 && (
+          <div className="exam-grid">
+            {filtered.map((exam, i) => (
+              <Link
+                key={exam.id}
+                href={`/exams/${exam.id}`}
+                className="exam-card"
+                style={{ '--exam-accent': exam.accentColor }}
+              >
+                <div className="exam-card-top">
+                  <span className="exam-badge mono">{exam.code}</span>
+                  <span className="mono muted">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="arrow">→</span>
+                </div>
+                <h2 className="exam-card-title">{exam.name}</h2>
+                <p className="exam-card-blurb">{exam.blurb}</p>
+                <div className="exam-card-meta">
+                  <span>{exam.papers.length} papers</span>
+                  <span className="dot-sep" />
+                  <span>{exam.questionCount} questions</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </main>
     </Guard>
+  );
+}
+
+export default function ExamsPage() {
+  return (
+    <Suspense fallback={<div className="boot" />}>
+      <ExamsContent />
+    </Suspense>
   );
 }

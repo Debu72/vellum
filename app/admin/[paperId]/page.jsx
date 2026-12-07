@@ -1,39 +1,74 @@
 // app/admin/[paperId]/page.jsx
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import SiteHeader from '@/components/SiteHeader';
 import Guard from '@/components/Guard';
-import { getPaper } from '@/lib/data';
+import { deletePaperInDb, fetchPaperById, savePaperInDb } from '@/lib/data';
 
 function PaperEditorContent() {
   const { paperId } = useParams();
-  const paper = getPaper(paperId);
+  const router = useRouter();
 
-  const [settings, setSettings] = useState(
-    paper
-      ? {
-          title: paper.title,
-          year: paper.year,
-          difficulty: paper.difficulty,
-          timerMode: paper.timerMode,
-          durationMin: paper.durationMin,
-        }
-      : null
-  );
-  const [sections, setSections] = useState(paper ? paper.sections.map((s) => ({ ...s })) : []);
-  const [questions, setQuestions] = useState(
-    paper ? paper.questions.map((q) => ({ ...q, options: [...q.options] })) : []
-  );
+  const [paper, setPaper] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState(null);
+  const [sections, setSections] = useState([]);
+  const [questions, setQuestions] = useState([]);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchPaperById(paperId)
+      .then((loaded) => {
+        if (!active) return;
+        setPaper(loaded);
+        if (loaded) {
+          setSettings({
+            title: loaded.title,
+            year: loaded.year,
+            difficulty: loaded.difficulty,
+            timerMode: loaded.timerMode,
+            durationMin: loaded.durationMin,
+          });
+          setSections(loaded.sections.map((s) => ({ ...s })));
+          setQuestions(loaded.questions.map((q) => ({ ...q, options: [...q.options] })));
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || 'Failed to load paper.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [paperId]);
+
+  if (loading) {
+    return (
+      <Guard role="admin">
+        <SiteHeader />
+        <main className="page">
+          <p className="lede">Loading paper…</p>
+        </main>
+      </Guard>
+    );
+  }
 
   if (!paper || !settings) {
     return (
       <Guard role="admin">
         <SiteHeader />
-        <main className="page"><p className="lede">Paper not found.</p></main>
+        <main className="page">
+          <Link href="/admin" className="back-link">← All papers</Link>
+          <p className="lede">Paper not found.</p>
+        </main>
       </Guard>
     );
   }
@@ -53,9 +88,50 @@ function PaperEditorContent() {
       )
     );
 
-  const save = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2200);
+  const addQuestion = () => {
+    const defaultSectionId = sections[0]?.id || '';
+    setQuestions((prev) => [
+      ...prev,
+      {
+        id: `${paperId}-q-${Date.now().toString(36)}`,
+        sectionId: defaultSectionId,
+        text: 'New question',
+        options: ['Option A', 'Option B', 'Option C', 'Option D'],
+        answer: 0,
+        marks: 1,
+      },
+    ]);
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await savePaperInDb({
+        paperId,
+        settings,
+        sections,
+        questions,
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2400);
+    } catch (err) {
+      setError(err?.message || 'Failed to save changes.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await deletePaperInDb(paperId);
+      router.push('/admin');
+    } catch (err) {
+      setError(err?.message || 'Failed to delete paper.');
+      setSaving(false);
+    }
   };
 
   return (
@@ -63,6 +139,12 @@ function PaperEditorContent() {
       <SiteHeader />
       <main className="page">
         <Link href="/admin" className="back-link">← All papers</Link>
+
+        {error && (
+          <div className="db-banner" role="alert">
+            {error}
+          </div>
+        )}
 
         <div className="split">
           <aside className="split-aside">
@@ -106,12 +188,14 @@ function PaperEditorContent() {
               <label>Timer mode</label>
               <div className="seg seg-full">
                 <button
+                  type="button"
                   className={settings.timerMode === 'total' ? 'on' : ''}
                   onClick={() => patchSettings({ timerMode: 'total' })}
                 >
                   Total
                 </button>
                 <button
+                  type="button"
                   className={settings.timerMode === 'sectional' ? 'on' : ''}
                   onClick={() => patchSettings({ timerMode: 'sectional' })}
                 >
@@ -146,6 +230,7 @@ function PaperEditorContent() {
                     onChange={(e) => patchSection(i, { durationMin: Number(e.target.value) })}
                   />
                   <button
+                    type="button"
                     className="icon-btn"
                     onClick={() => setSections((prev) => prev.filter((_, idx) => idx !== i))}
                     aria-label="Remove section"
@@ -155,15 +240,27 @@ function PaperEditorContent() {
                 </div>
               ))}
               <button
+                type="button"
                 className="btn btn-ghost btn-xs"
                 onClick={() =>
                   setSections((prev) => [
                     ...prev,
-                    { id: `s${Date.now()}`, name: 'New section', durationMin: 10 },
+                    { id: `${paperId}-s-${Date.now().toString(36)}`, name: 'New section', durationMin: 10 },
                   ])
                 }
               >
                 + Add section
+              </button>
+            </div>
+
+            <div className="field">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs btn-danger"
+                onClick={handleDelete}
+                disabled={saving}
+              >
+                Delete paper
               </button>
             </div>
           </aside>
@@ -171,7 +268,12 @@ function PaperEditorContent() {
           <section className="split-main">
             <div className="split-head">
               <p className="eyebrow">Questions</p>
-              <span className="mono muted">{questions.length} total</span>
+              <div className="admin-actions">
+                <span className="mono muted">{questions.length} total</span>
+                <button type="button" className="btn btn-ghost btn-xs" onClick={addQuestion}>
+                  + Add question
+                </button>
+              </div>
             </div>
 
             <div className="q-editor">
@@ -212,6 +314,7 @@ function PaperEditorContent() {
                       {q.options.map((opt, oi) => (
                         <div key={oi} className="option-edit">
                           <button
+                            type="button"
                             className={`opt-dot ${q.answer === oi ? 'on' : ''}`}
                             onClick={() => patchQuestion(i, { answer: oi })}
                             aria-label={`Mark option ${oi + 1} correct`}
@@ -224,6 +327,18 @@ function PaperEditorContent() {
                         </div>
                       ))}
                     </div>
+
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs btn-danger"
+                        onClick={() =>
+                          setQuestions((prev) => prev.filter((_, idx) => idx !== i))
+                        }
+                      >
+                        Remove question
+                      </button>
+                    </div>
                   </div>
                 </details>
               ))}
@@ -231,10 +346,15 @@ function PaperEditorContent() {
 
             <div className="save-bar">
               <span className="mono muted">
-                {saved ? 'Saved · local only' : 'Unsaved changes are local to this session'}
+                {saved ? 'Saved to database ✓' : 'Changes will be saved to Supabase'}
               </span>
-              <button className="btn btn-primary" onClick={save}>
-                {saved ? 'Saved ✓' : 'Save changes'}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={save}
+                disabled={saving}
+              >
+                {saving ? 'Saving…' : saved ? 'Saved ✓' : 'Save changes'}
               </button>
             </div>
           </section>
@@ -246,7 +366,7 @@ function PaperEditorContent() {
 
 export default function PaperEditorPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<div className="boot" />}>
       <PaperEditorContent />
     </Suspense>
   );

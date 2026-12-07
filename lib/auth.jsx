@@ -2,97 +2,199 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { PAPERS } from './data';
+import { supabase } from './supabase';
 
 const AuthContext = createContext(null);
 
-/* Build a believable past attempt so the account page has something to show. */
-function buildSeed(paperId, correctCount, wrongCount, daysAgo, durationUsed) {
-  const paper = PAPERS.find((p) => p.id === paperId);
-  const answers = {};
-  paper.questions.forEach((q, i) => {
-    if (i < correctCount) answers[q.id] = q.answer;
-    else if (i < correctCount + wrongCount)
-      answers[q.id] = (q.answer + 1) % q.options.length;
-  });
+function mapSupabaseUser(sbUser) {
+  if (!sbUser) return null;
+  const email = sbUser.email || '';
+  const meta = sbUser.user_metadata || {};
+  const role =
+    meta.role || (email.toLowerCase().includes('admin') ? 'admin' : 'student');
+  const name =
+    meta.name || (role === 'admin' ? 'Administrator' : email.split('@')[0]);
   return {
-    id: `seed-${paperId}`,
-    paperId,
-    examId: paper.examId,
-    examName: paper.examName,
-    paperTitle: paper.title,
-    year: paper.year,
-    difficulty: paper.difficulty,
-    submittedAt: Date.now() - daysAgo * 86400000,
-    reason: 'manual',
-    durationUsed,
-    total: paper.questions.length,
-    correct: correctCount,
-    incorrect: wrongCount,
-    unattempted: paper.questions.length - correctCount - wrongCount,
-    answers,
-    sections: [],
+    id: sbUser.id,
+    name,
+    email,
+    role,
   };
 }
 
-const SEEDS = [
-  buildSeed('gate-cs-2023', 11, 3, 6, 2380),
-  buildSeed('upsc-2023', 5, 1, 13, 1120),
-  buildSeed('cat-2022', 4, 1, 21, 980),
-];
+export function normalizeAttempt(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.user_id,
+    paperId: row.paper_id,
+    examId: row.exam_id,
+    examName: row.exam_name,
+    paperTitle: row.paper_title,
+    year: row.year,
+    difficulty: row.difficulty,
+    submittedAt: row.submitted_at,
+    reason: row.reason,
+    durationUsed: row.duration_used,
+    total: row.total,
+    correct: row.correct,
+    incorrect: row.incorrect,
+    unattempted: row.unattempted,
+    answers: row.answers || {},
+    sections: Array.isArray(row.sections) ? row.sections : [],
+  };
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [attempts, setAttempts] = useState([]);
+  const [attemptsLoading, setAttemptsLoading] = useState(false);
   const [ready, setReady] = useState(false);
 
-  useEffect(() => {
-    try {
-      const rawUser = localStorage.getItem('vellum.user');
-      if (rawUser) setUser(JSON.parse(rawUser));
-
-      const rawAttempts = localStorage.getItem('vellum.attempts');
-      if (rawAttempts) {
-        setAttempts(JSON.parse(rawAttempts));
-      } else {
-        localStorage.setItem('vellum.attempts', JSON.stringify(SEEDS));
-        setAttempts(SEEDS);
-      }
-    } catch (err) {
-      /* ignore */
+  const loadAttempts = useCallback(async (userId) => {
+    if (!userId) {
+      setAttempts([]);
+      return;
     }
-    setReady(true);
+    setAttemptsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('attempts')
+        .select('*')
+        .eq('user_id', userId)
+        .order('submitted_at', { ascending: false });
+
+      if (!error && data) {
+        setAttempts(data.map(normalizeAttempt));
+      } else {
+        setAttempts([]);
+      }
+    } finally {
+      setAttemptsLoading(false);
+    }
   }, []);
 
-  const signIn = useCallback(({ email, name, role }) => {
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const mapped = mapSupabaseUser(data?.session?.user ?? null);
+      setUser(mapped);
+      setReady(true);
+      loadAttempts(mapped?.id);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const mapped = mapSupabaseUser(session?.user ?? null);
+      setUser(mapped);
+      setReady(true);
+      loadAttempts(mapped?.id);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [loadAttempts]);
+
+  const signIn = useCallback(async ({ email, password }) => {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) return { error: error.message };
+    const mapped = mapSupabaseUser(data.user);
+    setUser(mapped);
+    return { user: mapped };
+  }, []);
+
+  const signUp = useCallback(async ({ email, password, name, role }) => {
     const resolvedRole =
       role || (email.toLowerCase().includes('admin') ? 'admin' : 'student');
-    const nextUser = {
-      id: `u_${Math.random().toString(36).slice(2, 9)}`,
-      name: name || (resolvedRole === 'admin' ? 'Administrator' : email.split('@')[0]),
+    const resolvedName =
+      name || (resolvedRole === 'admin' ? 'Administrator' : email.split('@')[0]);
+
+    const { data, error } = await supabase.auth.signUp({
       email,
-      role: resolvedRole,
-    };
-    localStorage.setItem('vellum.user', JSON.stringify(nextUser));
-    setUser(nextUser);
-    return nextUser;
-  }, []);
-
-  const signOut = useCallback(() => {
-    localStorage.removeItem('vellum.user');
-    setUser(null);
-  }, []);
-
-  const saveAttempt = useCallback((attempt) => {
-    setAttempts((prev) => {
-      const next = [attempt, ...prev];
-      localStorage.setItem('vellum.attempts', JSON.stringify(next));
-      return next;
+      password,
+      options: {
+        data: {
+          name: resolvedName,
+          role: resolvedRole,
+        },
+      },
     });
+    if (error) return { error: error.message };
+
+    if (data.session?.user) {
+      const mapped = mapSupabaseUser(data.session.user);
+      setUser(mapped);
+      return { user: mapped };
+    }
+
+    return { needsConfirmation: true, user: mapSupabaseUser(data.user) };
   }, []);
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setAttempts([]);
+  }, []);
+
+  const saveAttempt = useCallback(
+    async (attempt) => {
+      if (!user?.id) throw new Error('Not signed in');
+      const payload = {
+        id: attempt.id,
+        user_id: user.id,
+        paper_id: attempt.paperId,
+        exam_id: attempt.examId,
+        exam_name: attempt.examName,
+        paper_title: attempt.paperTitle,
+        year: attempt.year,
+        difficulty: attempt.difficulty,
+        submitted_at: new Date(attempt.submittedAt).toISOString(),
+        reason: attempt.reason,
+        duration_used: attempt.durationUsed,
+        total: attempt.total,
+        correct: attempt.correct,
+        incorrect: attempt.incorrect,
+        unattempted: attempt.unattempted,
+        answers: attempt.answers,
+        sections: attempt.sections,
+      };
+
+      const { data, error } = await supabase
+        .from('attempts')
+        .insert(payload)
+        .select()
+        .single();
+
+      if (error) throw error;
+      const normalized = normalizeAttempt(data);
+      setAttempts((prev) => [normalized, ...prev]);
+      return normalized;
+    },
+    [user]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, ready, attempts, signIn, signOut, saveAttempt }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        ready,
+        attempts,
+        attemptsLoading,
+        refreshAttempts: () => loadAttempts(user?.id),
+        signIn,
+        signUp,
+        signOut,
+        saveAttempt,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
