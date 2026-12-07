@@ -10,6 +10,24 @@ alter table public.questions add column if not exists answer int not null defaul
 alter table public.questions add column if not exists marks int not null default 1;
 alter table public.questions add column if not exists sort_order int not null default 0;
 
+grant usage on schema public to anon, authenticated;
+grant select on public.exams, public.papers, public.sections, public.questions to anon, authenticated;
+grant all on public.exams, public.papers, public.sections, public.questions, public.attempts to authenticated;
+
+alter table public.exams enable row level security;
+alter table public.papers enable row level security;
+alter table public.sections enable row level security;
+alter table public.questions enable row level security;
+
+drop policy if exists "Public read exams" on public.exams;
+create policy "Public read exams" on public.exams for select to anon, authenticated using (true);
+drop policy if exists "Public read papers" on public.papers;
+create policy "Public read papers" on public.papers for select to anon, authenticated using (true);
+drop policy if exists "Public read sections" on public.sections;
+create policy "Public read sections" on public.sections for select to anon, authenticated using (true);
+drop policy if exists "Public read questions" on public.questions;
+create policy "Public read questions" on public.questions for select to anon, authenticated using (true);
+
 insert into public.exams (id, code, name, blurb, accent_color) values
   (
     'ssc-chsl',
