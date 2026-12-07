@@ -297,6 +297,16 @@ function PaperEditorContent() {
                     </div>
 
                     <div className="field">
+                      <label>Image URL (optional)</label>
+                      <input
+                        className="input"
+                        placeholder="/images/..."
+                        value={q.imageUrl || ''}
+                        onChange={(e) => patchQuestion(i, { imageUrl: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="field">
                       <label>Section</label>
                       <select
                         className="input"

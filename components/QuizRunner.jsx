@@ -219,17 +219,30 @@ export default function QuizRunner({ paper }) {
 
           <h2 className="qz-q-text">{current.text}</h2>
 
+          {current.imageUrl && (
+            <div className="qz-q-media">
+              <img src={current.imageUrl} alt="Question figure" className="qz-q-img" />
+            </div>
+          )}
+
           <div className="qz-options">
-            {current.options.map((opt, i) => (
-              <button
-                key={i}
-                className={`qz-opt ${answers[current.id] === i ? 'sel' : ''}`}
-                onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: i }))}
-              >
-                <span className="qz-opt-key mono">{'ABCD'[i]}</span>
-                <span>{opt}</span>
-              </button>
-            ))}
+            {current.options.map((opt, i) => {
+              const optImg = current.optionImages?.[i];
+              return (
+                <button
+                  key={i}
+                  className={`qz-opt ${answers[current.id] === i ? 'sel' : ''}`}
+                  onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: i }))}
+                >
+                  <span className="qz-opt-key mono">{'ABCD'[i]}</span>
+                  {optImg ? (
+                    <img src={optImg} alt={`Option ${'ABCD'[i]}`} className="qz-opt-img" />
+                  ) : (
+                    <span>{opt}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           <div className="qz-actions">

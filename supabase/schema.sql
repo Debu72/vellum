@@ -37,11 +37,18 @@ create table if not exists public.questions (
   paper_id text not null references public.papers(id) on delete cascade,
   section_id text not null,
   text text not null,
+  image_url text,
   options jsonb not null,
+  option_images jsonb,
   answer int not null,
   marks int not null default 1,
   sort_order int not null default 0
 );
+
+alter table public.questions add column if not exists image_url text;
+alter table public.questions add column if not exists option_images jsonb;
+alter table public.sections add column if not exists sort_order int not null default 0;
+alter table public.questions add column if not exists sort_order int not null default 0;
 
 create table if not exists public.attempts (
   id text primary key,

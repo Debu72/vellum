@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="46" viewBox="0 0 200 46" font-family="Inter, system-ui, sans-serif">
+  <rect width="200" height="46" fill="#ffffff"/>
+  <g transform="translate(0, 23) scale(1, -1) translate(0, -23)">
+       <text x="58" y="30" text-anchor="middle" font-size="20" font-family="JetBrains Mono, monospace" font-weight="700" letter-spacing="2" fill="#161822">RTY</text>
+     </g>
+     <text x="136" y="30" text-anchor="middle" font-size="20" font-family="JetBrains Mono, monospace" font-weight="700" letter-spacing="2" fill="#161822">ZXC57</text>
+</svg>

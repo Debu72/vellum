@@ -166,16 +166,26 @@ function ResultsContent() {
                       </span>
                     </summary>
                     <div className="rev-body">
+                      {q.imageUrl && (
+                        <div className="qz-q-media">
+                          <img src={q.imageUrl} alt="Question figure" className="qz-q-img" />
+                        </div>
+                      )}
                       {q.options.map((opt, oi) => {
                         const isCorrect = oi === q.answer;
                         const isGiven = oi === given;
+                        const optImg = q.optionImages?.[oi];
                         return (
                           <div
                             key={oi}
                             className={`rev-opt ${isCorrect ? 'is-correct' : ''} ${isGiven && !isCorrect ? 'is-wrong' : ''}`}
                           >
                             <span className="qz-opt-key mono">{'ABCD'[oi]}</span>
-                            <span>{opt}</span>
+                            {optImg ? (
+                              <img src={optImg} alt={`Option ${'ABCD'[oi]}`} className="qz-opt-img" />
+                            ) : (
+                              <span>{opt}</span>
+                            )}
                             {isGiven && <em className="rev-note">your answer</em>}
                             {isCorrect && !isGiven && <em className="rev-note">correct answer</em>}
                           </div>
