@@ -4,7 +4,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { scoreQuestion } from '@/lib/data';
 import { fmtTime } from '@/lib/format';
+
+const hasAnswer = (val) => (Array.isArray(val) ? val.length > 0 : val != null);
 
 export default function QuizRunner({ paper }) {
   const router = useRouter();
@@ -37,8 +40,31 @@ export default function QuizRunner({ paper }) {
   const section = sections[secIdx];
   const remaining = mode === 'total' ? totalLeft : sectionLeft[section.id];
   const current = questions[qIdx];
-  const answeredCount = questions.filter((q) => answers[q.id] != null).length;
+  const answeredCount = questions.filter((q) => hasAnswer(answers[q.id])).length;
   const markedCount = Object.keys(marked).filter((k) => marked[k]).length;
+
+  const isOptionSelected = (q, optIdx) =>
+    q.isMsq
+      ? Array.isArray(answers[q.id]) && answers[q.id].includes(optIdx)
+      : answers[q.id] === optIdx;
+
+  const handleOptionClick = (q, optIdx) => {
+    if (!q.isMsq) {
+      setAnswers((prev) => ({ ...prev, [q.id]: optIdx }));
+      return;
+    }
+    setAnswers((prev) => {
+      const cur = Array.isArray(prev[q.id]) ? prev[q.id] : [];
+      const exists = cur.includes(optIdx);
+      const nextArr = exists
+        ? cur.filter((x) => x !== optIdx)
+        : [...cur, optIdx].sort((a, b) => a - b);
+      const copy = { ...prev };
+      if (nextArr.length === 0) delete copy[q.id];
+      else copy[q.id] = nextArr;
+      return copy;
+    });
+  };
 
   /* ------------------------------------------------------------- finishing */
   const finish = useCallback(
@@ -48,8 +74,11 @@ export default function QuizRunner({ paper }) {
       setSubmitting(true);
       setSubmitError('');
 
-      const answered = questions.filter((q) => answers[q.id] != null);
-      const correct = questions.filter((q) => answers[q.id] === q.answer);
+      const results = questions.map((q) => ({ q, res: scoreQuestion(q, answers[q.id]) }));
+      const correctCount = results.filter((r) => r.res.state === 'ok').length;
+      const partialCount = results.filter((r) => r.res.state === 'partial').length;
+      const incorrectCount = results.filter((r) => r.res.state === 'bad').length;
+      const unattemptedCount = results.filter((r) => r.res.state === 'skip').length;
 
       const attempt = {
         id: crypto.randomUUID(),
@@ -63,22 +92,29 @@ export default function QuizRunner({ paper }) {
         reason,
         durationUsed: Math.round((Date.now() - startedAt.current) / 1000),
         total: questions.length,
-        correct: correct.length,
-        incorrect: answered.length - correct.length,
-        unattempted: questions.length - answered.length,
+        correct: correctCount,
+        incorrect: incorrectCount,
+        unattempted: unattemptedCount,
         answers,
         sections: sections.map((s) => {
-          const qs = questions.filter((q) => q.sectionId === s.id);
-          const secCorrect = qs.filter((q) => answers[q.id] === q.answer).length;
-          const secAnswered = qs.filter((q) => answers[q.id] != null).length;
-          const secIncorrect = secAnswered - secCorrect;
+          const secRows = results.filter((r) => r.q.sectionId === s.id);
+          const secCorrect = secRows.filter((r) => r.res.state === 'ok').length;
+          const secPartial = secRows.filter((r) => r.res.state === 'partial').length;
+          const secIncorrect = secRows.filter((r) => r.res.state === 'bad').length;
+          const secUnattempted = secRows.filter((r) => r.res.state === 'skip').length;
+          const maxMarks = secRows.reduce((sum, r) => sum + r.res.maxMarks, 0);
+          const earnedMarks = +secRows.reduce((sum, r) => sum + r.res.marks, 0).toFixed(2);
           return {
             id: s.id,
             name: s.name,
-            total: qs.length,
+            total: secRows.length,
             correct: secCorrect,
+            partial: secPartial,
             incorrect: secIncorrect,
-            unattempted: qs.length - secAnswered,
+            unattempted: secUnattempted,
+            maxMarks,
+            earnedMarks,
+            partialCount,
           };
         }),
       };
@@ -143,7 +179,7 @@ export default function QuizRunner({ paper }) {
 
   const tileClass = (q, index) => {
     const classes = ['tile'];
-    if (answers[q.id] != null) classes.push('answered');
+    if (hasAnswer(answers[q.id])) classes.push('answered');
     if (index === qIdx) classes.push('current');
     return classes.join(' ');
   };
@@ -221,6 +257,8 @@ export default function QuizRunner({ paper }) {
             </span>
             <span className="mono muted">/ {questions.length}</span>
             <span className="pill">{sections.find((s) => s.id === current.sectionId)?.name}</span>
+            {current.isMsq && <span className="pill pill-msq">MSQ · Multi-select</span>}
+            {current.isMsq && <span className="pill">+{current.marks} · no −ve</span>}
             {marked[current.id] && <span className="pill pill-accent">Marked</span>}
           </div>
 
@@ -235,13 +273,16 @@ export default function QuizRunner({ paper }) {
           <div className="qz-options">
             {current.options.map((opt, i) => {
               const optImg = current.optionImages?.[i];
+              const selected = isOptionSelected(current, i);
               return (
                 <button
                   key={i}
-                  className={`qz-opt ${answers[current.id] === i ? 'sel' : ''}`}
-                  onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: i }))}
+                  className={`qz-opt ${selected ? 'sel' : ''}`}
+                  onClick={() => handleOptionClick(current, i)}
                 >
-                  <span className="qz-opt-key mono">{'ABCD'[i]}</span>
+                  <span className={`qz-opt-key mono ${current.isMsq ? 'msq' : ''}`}>
+                    {current.isMsq && selected ? '✓' : 'ABCD'[i]}
+                  </span>
                   {optImg ? (
                     <img src={optImg} alt={`Option ${'ABCD'[i]}`} className="qz-opt-img" />
                   ) : (

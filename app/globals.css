@@ -87,6 +87,7 @@ input, select, textarea { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .pill-accent { border-color: var(--amber); background: var(--amber-soft); color: var(--amber); }
+.pill-msq { border-color: rgba(109, 63, 192, 0.32); background: var(--plum-soft); color: var(--plum); }
 .pill-role { border-color: rgba(41, 82, 204, 0.25); background: var(--cobalt-soft); color: var(--cobalt); }
 .pill-easy { border-color: rgba(27, 122, 78, 0.28); background: var(--ok-soft); color: var(--ok); }
 .pill-moderate { border-color: rgba(194, 120, 3, 0.28); background: var(--amber-soft); color: var(--amber); }
@@ -864,6 +865,7 @@ input, select, textarea { font: inherit; color: inherit; }
 .bar { display: flex; height: 8px; width: 100%; background: var(--line-soft); overflow: hidden; }
 .bar span { display: block; height: 100%; }
 .bar .ok { background: var(--ok); }
+.bar .partial { background: var(--cobalt); }
 .bar .bad { background: var(--bad); }
 .bar .skip { background: var(--line-strong); }
 .bar-lg { height: 10px; margin-bottom: 30px; }
@@ -914,6 +916,7 @@ input, select, textarea { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .sec-m-ok { color: var(--ok); }
+.sec-m-partial { color: var(--cobalt); }
 .sec-m-bad { color: var(--bad); }
 .sec-m-skip { color: var(--muted); }
 .sec-m-marks {
@@ -954,6 +957,7 @@ input, select, textarea { font: inherit; color: inherit; }
   flex: none;
 }
 .rev-tag.ok { color: var(--ok); }
+.rev-tag.partial { color: var(--cobalt); }
 .rev-tag.bad { color: var(--bad); }
 .rev-tag.skip { color: var(--muted); }
 

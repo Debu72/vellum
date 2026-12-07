@@ -7,7 +7,7 @@ import { useParams } from 'next/navigation';
 import SiteHeader from '@/components/SiteHeader';
 import Guard from '@/components/Guard';
 import { normalizeAttempt, useAuth } from '@/lib/auth';
-import { fetchPaperById } from '@/lib/data';
+import { fetchPaperById, scoreQuestion } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
 import { fmtDate, fmtTime } from '@/lib/format';
 
@@ -78,34 +78,42 @@ function ResultsContent() {
   const accuracy = attempt.correct + attempt.incorrect
     ? Math.round((attempt.correct / (attempt.correct + attempt.incorrect)) * 100)
     : 0;
-  const totalMarks = +(attempt.correct - attempt.incorrect * 0.25).toFixed(2);
 
   const sectionList = (paper?.sections?.length ? paper.sections : attempt.sections || []).map((s) => {
     if (paper?.questions?.length) {
-      const qs = paper.questions.filter((q) => q.sectionId === s.id);
-      const correct = qs.filter((q) => attempt.answers?.[q.id] === q.answer).length;
-      const answered = qs.filter((q) => attempt.answers?.[q.id] != null).length;
-      const incorrect = answered - correct;
-      const unattempted = qs.length - answered;
-      const marks = +(correct - incorrect * 0.25).toFixed(2);
-      return { id: s.id, name: s.name, total: qs.length, correct, incorrect, unattempted, marks };
+      const secRows = paper.questions
+        .filter((q) => q.sectionId === s.id)
+        .map((q) => ({ q, res: scoreQuestion(q, attempt.answers?.[q.id]) }));
+      const correct = secRows.filter((r) => r.res.state === 'ok').length;
+      const partial = secRows.filter((r) => r.res.state === 'partial').length;
+      const incorrect = secRows.filter((r) => r.res.state === 'bad').length;
+      const unattempted = secRows.filter((r) => r.res.state === 'skip').length;
+      const maxMarks = secRows.reduce((sum, r) => sum + r.res.maxMarks, 0);
+      const marks = +secRows.reduce((sum, r) => sum + r.res.marks, 0).toFixed(2);
+      return { id: s.id, name: s.name, total: secRows.length, correct, partial, incorrect, unattempted, maxMarks, marks };
     }
     const total = s.total || 0;
     const correct = s.correct || 0;
+    const partial = s.partial || 0;
     const incorrect = s.incorrect || 0;
-    const unattempted = s.unattempted ?? Math.max(0, total - correct - incorrect);
-    const marks = +(correct - incorrect * 0.25).toFixed(2);
-    return { id: s.id, name: s.name, total, correct, incorrect, unattempted, marks };
+    const unattempted = s.unattempted ?? Math.max(0, total - correct - partial - incorrect);
+    const maxMarks = s.maxMarks ?? total;
+    const marks = s.earnedMarks ?? +(correct - incorrect * 0.25).toFixed(2);
+    return { id: s.id, name: s.name, total, correct, partial, incorrect, unattempted, maxMarks, marks };
   });
+
+  const totalMarks = +sectionList.reduce((sum, s) => sum + s.marks, 0).toFixed(2);
+  const totalMaxMarks = sectionList.reduce((sum, s) => sum + s.maxMarks, 0) || attempt.total;
+  const partialCount = sectionList.reduce((sum, s) => sum + s.partial, 0);
 
   const reviewItems = (paper?.questions || [])
     .map((q, i) => {
-      const given = attempt.answers?.[q.id] ?? null;
-      const ok = given === q.answer;
-      const state = given === null ? 'skip' : ok ? 'ok' : 'bad';
-      return { q, index: i, given, state };
+      const res = scoreQuestion(q, attempt.answers?.[q.id]);
+      const correctList =
+        Array.isArray(q.answers) && q.answers.length > 0 ? q.answers : [q.answer];
+      return { q, index: i, res, correctList };
     })
-    .filter((item) => item.state !== 'ok');
+    .filter((item) => item.res.state !== 'ok');
 
   return (
     <Guard>
@@ -132,8 +140,11 @@ function ResultsContent() {
         </div>
 
         <div className="stat-grid">
-          <div className="stat stat-cobalt"><p className="k">Score (+1 / −0.25)</p><p className="v">{totalMarks}</p></div>
+          <div className="stat stat-cobalt"><p className="k">Score</p><p className="v">{totalMarks}<span className="muted" style={{ fontSize: '0.5em' }}> / {totalMaxMarks}</span></p></div>
           <div className="stat stat-ok"><p className="k">Correct</p><p className="v">{attempt.correct}</p></div>
+          {partialCount > 0 && (
+            <div className="stat stat-cobalt"><p className="k">Partial (MSQ)</p><p className="v">{partialCount}</p></div>
+          )}
           <div className="stat stat-accent"><p className="k">Incorrect</p><p className="v">{attempt.incorrect}</p></div>
           <div className="stat stat-amber"><p className="k">Unattempted</p><p className="v">{attempt.unattempted}</p></div>
           <div className="stat"><p className="k">Accuracy</p><p className="v">{accuracy}%</p></div>
@@ -144,7 +155,11 @@ function ResultsContent() {
           <section className="block">
             <div className="block-head">
               <p className="eyebrow">Sectional breakdown</p>
-              <span className="mono muted">+1 correct · −0.25 incorrect</span>
+              <span className="mono muted">
+                {partialCount > 0 || totalMaxMarks !== attempt.total
+                  ? 'Section-wise marks & MSQ partial scoring'
+                  : '+1 correct · −0.25 incorrect'}
+              </span>
             </div>
             <div className="sec-breakdown">
               {sectionList.map((s) => {
@@ -154,14 +169,16 @@ function ResultsContent() {
                     <span className="sec-name">{s.name}</span>
                     <div className="bar">
                       <span className="ok" style={{ width: `${total ? (s.correct / total) * 100 : 0}%` }} />
+                      <span className="partial" style={{ width: `${total ? (s.partial / total) * 100 : 0}%` }} />
                       <span className="bad" style={{ width: `${total ? (s.incorrect / total) * 100 : 0}%` }} />
                       <span className="skip" style={{ width: `${total ? (s.unattempted / total) * 100 : 0}%` }} />
                     </div>
                     <div className="sec-metrics mono">
                       <span className="sec-m-ok">✓ {s.correct}</span>
+                      {s.partial > 0 && <span className="sec-m-partial">◐ {s.partial}</span>}
                       <span className="sec-m-bad">✗ {s.incorrect}</span>
                       <span className="sec-m-skip">— {s.unattempted}</span>
-                      <span className="sec-m-marks">{s.marks}/{total}</span>
+                      <span className="sec-m-marks">{s.marks}/{s.maxMarks}</span>
                     </div>
                   </div>
                 );
@@ -173,7 +190,7 @@ function ResultsContent() {
         {paper && paper.questions.length > 0 && (
           <section className="block">
             <div className="block-head">
-              <p className="eyebrow">Review — Incorrect &amp; Skipped</p>
+              <p className="eyebrow">Review — Incorrect, Partial &amp; Skipped</p>
               <span className="mono muted">{reviewItems.length} to review</span>
             </div>
 
@@ -181,13 +198,17 @@ function ResultsContent() {
               <p className="empty">Every question answered correctly. Nothing to review!</p>
             ) : (
               <div className="rev-list">
-                {reviewItems.map(({ q, index, given, state }) => (
-                  <details key={q.id} className="rev-row" open={state === 'bad'}>
+                {reviewItems.map(({ q, index, res, correctList }) => (
+                  <details key={q.id} className="rev-row" open={res.state === 'bad' || res.state === 'partial'}>
                     <summary>
                       <span className="mono rev-num">{String(index + 1).padStart(2, '0')}</span>
                       <span className="rev-text">{q.text}</span>
-                      <span className={`rev-tag ${state}`}>
-                        {state === 'bad' ? 'Incorrect' : 'Skipped'}
+                      <span className={`rev-tag ${res.state}`}>
+                        {res.state === 'bad'
+                          ? 'Incorrect'
+                          : res.state === 'partial'
+                          ? `Partial (+${res.marks})`
+                          : 'Skipped'}
                       </span>
                     </summary>
                     <div className="rev-body">
@@ -197,8 +218,8 @@ function ResultsContent() {
                         </div>
                       )}
                       {q.options.map((opt, oi) => {
-                        const isCorrect = oi === q.answer;
-                        const isGiven = oi === given;
+                        const isCorrect = correctList.includes(oi);
+                        const isGiven = res.selected.includes(oi);
                         const optImg = q.optionImages?.[oi];
                         return (
                           <div
