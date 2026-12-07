@@ -52,7 +52,7 @@ export default function QuizRunner({ paper }) {
       const correct = questions.filter((q) => answers[q.id] === q.answer);
 
       const attempt = {
-        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: crypto.randomUUID(),
         paperId: paper.id,
         examId: paper.examId,
         examName: paper.examName,

@@ -49,6 +49,10 @@ alter table public.questions add column if not exists image_url text;
 alter table public.questions add column if not exists option_images jsonb;
 alter table public.sections add column if not exists sort_order int not null default 0;
 alter table public.questions add column if not exists sort_order int not null default 0;
+alter table public.attempts add column if not exists answers jsonb not null default '{}'::jsonb;
+alter table public.attempts add column if not exists sections jsonb not null default '[]'::jsonb;
+alter table public.attempts add column if not exists reason text not null default 'manual';
+alter table public.attempts add column if not exists duration_used int not null default 0;
 
 create table if not exists public.attempts (
   id text primary key,
