@@ -1,0 +1,329 @@
+// components/QuizRunner.jsx
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth';
+import { fmtTime } from '@/lib/format';
+
+export default function QuizRunner({ paper }) {
+  const router = useRouter();
+  const { saveAttempt } = useAuth();
+
+  const questions = paper.questions;
+  const sections = paper.sections;
+
+  const [mode, setMode] = useState(paper.timerMode); // 'total' | 'sectional'
+  const [secIdx, setSecIdx] = useState(0);
+  const [qIdx, setQIdx] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [marked, setMarked] = useState({});
+  const [totalLeft, setTotalLeft] = useState(paper.durationMin * 60);
+  const [sectionLeft, setSectionLeft] = useState(() =>
+    Object.fromEntries(sections.map((s) => [s.id, s.durationMin * 60]))
+  );
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+
+  const startedAt = useRef(Date.now());
+  const finishedRef = useRef(false);
+
+  const section = sections[secIdx];
+  const remaining = mode === 'total' ? totalLeft : sectionLeft[section.id];
+  const current = questions[qIdx];
+  const answeredCount = questions.filter((q) => answers[q.id] != null).length;
+  const markedCount = Object.keys(marked).filter((k) => marked[k]).length;
+
+  /* ------------------------------------------------------------- countdown */
+  useEffect(() => {
+    if (finishedRef.current || remaining <= 0) return;
+    const t = setTimeout(() => {
+      if (mode === 'total') setTotalLeft((v) => v - 1);
+      else setSectionLeft((prev) => ({ ...prev, [section.id]: prev[section.id] - 1 }));
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [remaining, mode, section.id]);
+
+  /* --------------------------------------------------- time-out behaviour */
+  useEffect(() => {
+    if (finishedRef.current || remaining > 0) return;
+
+    if (mode === 'total') {
+      finish('time');
+      return;
+    }
+    if (secIdx < sections.length - 1) {
+      const next = secIdx + 1;
+      setSecIdx(next);
+      const first = questions.findIndex((q) => q.sectionId === sections[next].id);
+      if (first >= 0) setQIdx(first);
+    } else {
+      finish('time');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remaining]);
+
+  /* ------------------------------------------------------------- finishing */
+  function finish(reason) {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+
+    const answered = questions.filter((q) => answers[q.id] != null);
+    const correct = questions.filter((q) => answers[q.id] === q.answer);
+
+    const attempt = {
+      id: `att_${Date.now()}`,
+      paperId: paper.id,
+      examId: paper.examId,
+      examName: paper.examName,
+      paperTitle: paper.title,
+      year: paper.year,
+      difficulty: paper.difficulty,
+      submittedAt: Date.now(),
+      reason,
+      durationUsed: Math.round((Date.now() - startedAt.current) / 1000),
+      total: questions.length,
+      correct: correct.length,
+      incorrect: answered.length - correct.length,
+      unattempted: questions.length - answered.length,
+      answers,
+      sections: sections.map((s) => {
+        const qs = questions.filter((q) => q.sectionId === s.id);
+        return {
+          id: s.id,
+          name: s.name,
+          total: qs.length,
+          correct: qs.filter((q) => answers[q.id] === q.answer).length,
+        };
+      }),
+    };
+
+    saveAttempt(attempt);
+    router.push(`/results/${attempt.id}`);
+  }
+
+  /* ------------------------------------------------------------ navigation */
+  const goTo = (index, sectionIndex) => {
+    setQIdx(index);
+    if (sectionIndex != null) setSecIdx(sectionIndex);
+    setNavOpen(false);
+  };
+
+  const jumpToSection = (si) => {
+    setSecIdx(si);
+    const first = questions.findIndex((q) => q.sectionId === sections[si].id);
+    if (first >= 0) setQIdx(first);
+  };
+
+  const tileClass = (q, index) => {
+    const classes = ['tile'];
+    if (answers[q.id] != null) classes.push('answered');
+    if (index === qIdx) classes.push('current');
+    return classes.join(' ');
+  };
+
+  return (
+    <div className="qz">
+      <header className="qz-top">
+        <div className="qz-left">
+          <span className="qz-exam mono">
+            {paper.examCode} · {paper.year} · {paper.difficulty}
+          </span>
+          <span className="qz-title">{paper.title}</span>
+        </div>
+
+        <div className="qz-mid">
+          <div className="seg">
+            <button
+              className={mode === 'total' ? 'on' : ''}
+              onClick={() => setMode('total')}
+              title="One timer for the whole paper"
+            >
+              Total
+            </button>
+            <button
+              className={mode === 'sectional' ? 'on' : ''}
+              onClick={() => setMode('sectional')}
+              title="Independent timer per section"
+            >
+              Sectional
+            </button>
+          </div>
+        </div>
+
+        <div className="qz-right">
+          <div className={`timer ${remaining <= 60 ? 'warn' : ''}`}>
+            <span className="t-label">
+              {mode === 'total' ? 'Total time' : section.name}
+            </span>
+            <span className="t-val">{fmtTime(remaining)}</span>
+          </div>
+
+          <button className="btn btn-primary" onClick={() => setConfirmOpen(true)}>
+            Submit
+          </button>
+
+          <button
+            className="btn btn-ghost qz-nav-toggle"
+            onClick={() => setNavOpen((v) => !v)}
+          >
+            ☰
+          </button>
+        </div>
+      </header>
+
+      <div className="qz-body">
+        <main className="qz-main">
+          {mode === 'sectional' && (
+            <div className="sec-strip">
+              {sections.map((s, si) => (
+                <button
+                  key={s.id}
+                  className={`sec-tab ${si === secIdx ? 'on' : ''}`}
+                  onClick={() => jumpToSection(si)}
+                >
+                  <span className="n">{s.name}</span>
+                  <span className="v">{fmtTime(sectionLeft[s.id])}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="qz-q-head">
+            <span className="mono">
+              Question {String(qIdx + 1).padStart(2, '0')}
+            </span>
+            <span className="mono muted">/ {questions.length}</span>
+            <span className="pill">{sections.find((s) => s.id === current.sectionId)?.name}</span>
+            {marked[current.id] && <span className="pill pill-accent">Marked</span>}
+          </div>
+
+          <h2 className="qz-q-text">{current.text}</h2>
+
+          <div className="qz-options">
+            {current.options.map((opt, i) => (
+              <button
+                key={i}
+                className={`qz-opt ${answers[current.id] === i ? 'sel' : ''}`}
+                onClick={() => setAnswers((prev) => ({ ...prev, [current.id]: i }))}
+              >
+                <span className="qz-opt-key mono">{'ABCD'[i]}</span>
+                <span>{opt}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="qz-actions">
+            <button
+              className="btn btn-ghost"
+              disabled={qIdx === 0}
+              onClick={() => setQIdx((i) => Math.max(0, i - 1))}
+            >
+              ← Previous
+            </button>
+
+            <button
+              className="btn btn-ghost"
+              onClick={() =>
+                setMarked((prev) => ({ ...prev, [current.id]: !prev[current.id] }))
+              }
+            >
+              {marked[current.id] ? 'Unmark' : 'Mark for review'}
+            </button>
+
+            <span className="spacer" />
+
+            <button
+              className="btn"
+              disabled={qIdx === questions.length - 1}
+              onClick={() => setQIdx((i) => Math.min(questions.length - 1, i + 1))}
+            >
+              Next →
+            </button>
+          </div>
+        </main>
+
+        <aside className={`qz-nav ${navOpen ? 'open' : ''}`}>
+          <div className="qz-nav-head">
+            <span className="eyebrow">Navigator</span>
+            <button className="qz-nav-close" onClick={() => setNavOpen(false)}>
+              ×
+            </button>
+          </div>
+
+          {sections.map((s, si) => (
+            <div key={s.id} className="qz-nav-section">
+              <div className="qz-nav-sec-head">
+                <span>{s.name}</span>
+                {mode === 'sectional' && (
+                  <span className="mono">{fmtTime(sectionLeft[s.id])}</span>
+                )}
+              </div>
+              <div className="qz-nav-grid">
+                {questions.map(
+                  (q, index) =>
+                    q.sectionId === s.id && (
+                      <button
+                        key={q.id}
+                        className={tileClass(q, index)}
+                        onClick={() => goTo(index, si)}
+                      >
+                        {index + 1}
+                        {marked[q.id] && <span className="mark" />}
+                      </button>
+                    )
+                )}
+              </div>
+            </div>
+          ))}
+
+          <div className="qz-legend">
+            <span><i className="sw answered" /> Answered</span>
+            <span><i className="sw current" /> Current</span>
+            <span><i className="sw marked" /> Marked</span>
+            <span><i className="sw" /> Untouched</span>
+          </div>
+
+          <div className="qz-nav-foot">
+            <div className="row">
+              <span>Answered</span>
+              <span className="mono">{answeredCount} / {questions.length}</span>
+            </div>
+            <div className="row">
+              <span>Marked</span>
+              <span className="mono">{markedCount}</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {confirmOpen && (
+        <div className="overlay" onClick={() => setConfirmOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <p className="eyebrow">Confirm</p>
+            <h2 className="display-3">Submit this paper?</h2>
+            <p className="modal-lede">
+              Once submitted the paper is locked. Unanswered questions score zero.
+            </p>
+
+            <div className="modal-rows">
+              <div className="row"><span>Answered</span><span className="mono">{answeredCount}</span></div>
+              <div className="row"><span>Unanswered</span><span className="mono">{questions.length - answeredCount}</span></div>
+              <div className="row"><span>Marked for review</span><span className="mono">{markedCount}</span></div>
+              <div className="row"><span>Time remaining</span><span className="mono">{fmtTime(remaining)}</span></div>
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={() => setConfirmOpen(false)}>
+                Keep going
+              </button>
+              <button className="btn btn-primary" onClick={() => finish('manual')}>
+                Submit paper
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
