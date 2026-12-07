@@ -78,17 +78,34 @@ function ResultsContent() {
   const accuracy = attempt.correct + attempt.incorrect
     ? Math.round((attempt.correct / (attempt.correct + attempt.incorrect)) * 100)
     : 0;
+  const totalMarks = +(attempt.correct - attempt.incorrect * 0.25).toFixed(2);
 
-  const sectionList = attempt.sections?.length
-    ? attempt.sections
-    : (paper?.sections || []).map((s) => ({
-        id: s.id,
-        name: s.name,
-        total: paper.questions.filter((q) => q.sectionId === s.id).length,
-        correct: paper.questions.filter(
-          (q) => q.sectionId === s.id && attempt.answers?.[q.id] === q.answer
-        ).length,
-      }));
+  const sectionList = (paper?.sections?.length ? paper.sections : attempt.sections || []).map((s) => {
+    if (paper?.questions?.length) {
+      const qs = paper.questions.filter((q) => q.sectionId === s.id);
+      const correct = qs.filter((q) => attempt.answers?.[q.id] === q.answer).length;
+      const answered = qs.filter((q) => attempt.answers?.[q.id] != null).length;
+      const incorrect = answered - correct;
+      const unattempted = qs.length - answered;
+      const marks = +(correct - incorrect * 0.25).toFixed(2);
+      return { id: s.id, name: s.name, total: qs.length, correct, incorrect, unattempted, marks };
+    }
+    const total = s.total || 0;
+    const correct = s.correct || 0;
+    const incorrect = s.incorrect || 0;
+    const unattempted = s.unattempted ?? Math.max(0, total - correct - incorrect);
+    const marks = +(correct - incorrect * 0.25).toFixed(2);
+    return { id: s.id, name: s.name, total, correct, incorrect, unattempted, marks };
+  });
+
+  const reviewItems = (paper?.questions || [])
+    .map((q, i) => {
+      const given = attempt.answers?.[q.id] ?? null;
+      const ok = given === q.answer;
+      const state = given === null ? 'skip' : ok ? 'ok' : 'bad';
+      return { q, index: i, given, state };
+    })
+    .filter((item) => item.state !== 'ok');
 
   return (
     <Guard>
@@ -115,29 +132,37 @@ function ResultsContent() {
         </div>
 
         <div className="stat-grid">
-          <div className="stat stat-cobalt"><p className="k">Correct</p><p className="v">{attempt.correct}</p></div>
+          <div className="stat stat-cobalt"><p className="k">Score (+1 / −0.25)</p><p className="v">{totalMarks}</p></div>
+          <div className="stat stat-ok"><p className="k">Correct</p><p className="v">{attempt.correct}</p></div>
           <div className="stat stat-accent"><p className="k">Incorrect</p><p className="v">{attempt.incorrect}</p></div>
           <div className="stat stat-amber"><p className="k">Unattempted</p><p className="v">{attempt.unattempted}</p></div>
-          <div className="stat stat-ok"><p className="k">Accuracy</p><p className="v">{accuracy}%</p></div>
+          <div className="stat"><p className="k">Accuracy</p><p className="v">{accuracy}%</p></div>
           <div className="stat"><p className="k">Time taken</p><p className="v mono-v">{fmtTime(attempt.durationUsed)}</p></div>
         </div>
 
         {sectionList.length > 0 && (
           <section className="block">
             <div className="block-head">
-              <p className="eyebrow">Section breakdown</p>
+              <p className="eyebrow">Sectional breakdown</p>
+              <span className="mono muted">+1 correct · −0.25 incorrect</span>
             </div>
             <div className="sec-breakdown">
               {sectionList.map((s) => {
                 const total = s.total || 0;
-                const correct = s.correct || 0;
                 return (
                   <div key={s.id} className="sec-row">
                     <span className="sec-name">{s.name}</span>
                     <div className="bar">
-                      <span className="ok" style={{ width: `${total ? (correct / total) * 100 : 0}%` }} />
+                      <span className="ok" style={{ width: `${total ? (s.correct / total) * 100 : 0}%` }} />
+                      <span className="bad" style={{ width: `${total ? (s.incorrect / total) * 100 : 0}%` }} />
+                      <span className="skip" style={{ width: `${total ? (s.unattempted / total) * 100 : 0}%` }} />
                     </div>
-                    <span className="mono sec-score">{correct}/{total}</span>
+                    <div className="sec-metrics mono">
+                      <span className="sec-m-ok">✓ {s.correct}</span>
+                      <span className="sec-m-bad">✗ {s.incorrect}</span>
+                      <span className="sec-m-skip">— {s.unattempted}</span>
+                      <span className="sec-m-marks">{s.marks}/{total}</span>
+                    </div>
                   </div>
                 );
               })}
@@ -148,21 +173,21 @@ function ResultsContent() {
         {paper && paper.questions.length > 0 && (
           <section className="block">
             <div className="block-head">
-              <p className="eyebrow">Review</p>
+              <p className="eyebrow">Review — Incorrect &amp; Skipped</p>
+              <span className="mono muted">{reviewItems.length} to review</span>
             </div>
 
-            <div className="rev-list">
-              {paper.questions.map((q, i) => {
-                const given = attempt.answers?.[q.id] ?? null;
-                const ok = given === q.answer;
-                const state = given === null ? 'skip' : ok ? 'ok' : 'bad';
-                return (
-                  <details key={q.id} className="rev-row">
+            {reviewItems.length === 0 ? (
+              <p className="empty">Every question answered correctly. Nothing to review!</p>
+            ) : (
+              <div className="rev-list">
+                {reviewItems.map(({ q, index, given, state }) => (
+                  <details key={q.id} className="rev-row" open={state === 'bad'}>
                     <summary>
-                      <span className="mono rev-num">{String(i + 1).padStart(2, '0')}</span>
+                      <span className="mono rev-num">{String(index + 1).padStart(2, '0')}</span>
                       <span className="rev-text">{q.text}</span>
                       <span className={`rev-tag ${state}`}>
-                        {state === 'ok' ? 'Correct' : state === 'bad' ? 'Incorrect' : 'Skipped'}
+                        {state === 'bad' ? 'Incorrect' : 'Skipped'}
                       </span>
                     </summary>
                     <div className="rev-body">
@@ -193,9 +218,9 @@ function ResultsContent() {
                       })}
                     </div>
                   </details>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
       </main>

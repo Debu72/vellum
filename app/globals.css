@@ -670,13 +670,14 @@ input, select, textarea { font: inherit; color: inherit; }
   margin-bottom: 22px;
 }
 .qz-q-text {
-  font-family: var(--font-serif), serif;
-  font-weight: 400;
-  font-size: 26px;
-  line-height: 1.34;
-  letter-spacing: -0.012em;
-  margin: 0 0 26px;
-  max-width: 64ch;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 1.55;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  margin: 0 0 24px;
+  max-width: 66ch;
   white-space: pre-line;
 }
 .qz-q-media {
@@ -898,35 +899,50 @@ input, select, textarea { font: inherit; color: inherit; }
 .sec-breakdown { border-top: 1px solid var(--line); }
 .sec-row {
   display: grid;
-  grid-template-columns: 200px 1fr 70px;
+  grid-template-columns: 200px 1fr auto;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
   padding: 16px 0;
   border-bottom: 1px solid var(--line-soft);
 }
-.sec-name { font-size: 14px; color: var(--ink-2); }
-.sec-score { font-size: 12px; color: var(--muted); text-align: right; }
+.sec-name { font-size: 14px; font-weight: 500; color: var(--ink); }
+.sec-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.sec-m-ok { color: var(--ok); }
+.sec-m-bad { color: var(--bad); }
+.sec-m-skip { color: var(--muted); }
+.sec-m-marks {
+  color: var(--cobalt);
+  background: var(--cobalt-soft);
+  border: 1px solid rgba(41, 82, 204, 0.22);
+  padding: 2px 8px;
+}
 
 .rev-list { border-top: 1px solid var(--line); }
 .rev-row { border-bottom: 1px solid var(--line-soft); }
 .rev-row summary {
   display: flex;
-  align-items: center;
-  gap: 16px;
+  align-items: flex-start;
+  gap: 14px;
   padding: 17px 2px;
   cursor: pointer;
   list-style: none;
 }
 .rev-row summary::-webkit-details-marker { display: none; }
-.rev-num { font-size: 10.5px; color: var(--muted); flex: none; }
+.rev-num { font-size: 10.5px; color: var(--muted); flex: none; padding-top: 3px; }
 .rev-text {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  color: var(--ink-2);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  line-height: 1.5;
+  font-size: 14.5px;
+  color: var(--ink);
 }
 .rev-tag {
   font-family: var(--font-mono), monospace;

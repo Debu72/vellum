@@ -69,11 +69,16 @@ export default function QuizRunner({ paper }) {
         answers,
         sections: sections.map((s) => {
           const qs = questions.filter((q) => q.sectionId === s.id);
+          const secCorrect = qs.filter((q) => answers[q.id] === q.answer).length;
+          const secAnswered = qs.filter((q) => answers[q.id] != null).length;
+          const secIncorrect = secAnswered - secCorrect;
           return {
             id: s.id,
             name: s.name,
             total: qs.length,
-            correct: qs.filter((q) => answers[q.id] === q.answer).length,
+            correct: secCorrect,
+            incorrect: secIncorrect,
+            unattempted: qs.length - secAnswered,
           };
         }),
       };
@@ -94,27 +99,29 @@ export default function QuizRunner({ paper }) {
   useEffect(() => {
     if (finishedRef.current || remaining <= 0) return;
     const t = setTimeout(() => {
-      if (mode === 'total') {
-        if (totalLeft <= 1) {
-          setTotalLeft(0);
+      const nextTotal = totalLeft - 1;
+      const curSecLeft = sectionLeft[section.id] ?? 0;
+      const nextSec = Math.max(0, curSecLeft - 1);
+
+      setTotalLeft(Math.max(0, nextTotal));
+      setSectionLeft((prev) => ({
+        ...prev,
+        [section.id]: nextSec,
+      }));
+
+      if (nextTotal <= 0) {
+        finish('time');
+        return;
+      }
+
+      if (mode === 'sectional' && curSecLeft <= 1) {
+        if (secIdx < sections.length - 1) {
+          const next = secIdx + 1;
+          setSecIdx(next);
+          const first = questions.findIndex((q) => q.sectionId === sections[next].id);
+          if (first >= 0) setQIdx(first);
+        } else {
           finish('time');
-        } else {
-          setTotalLeft((v) => v - 1);
-        }
-      } else {
-        const curLeft = sectionLeft[section.id];
-        if (curLeft <= 1) {
-          setSectionLeft((prev) => ({ ...prev, [section.id]: 0 }));
-          if (secIdx < sections.length - 1) {
-            const next = secIdx + 1;
-            setSecIdx(next);
-            const first = questions.findIndex((q) => q.sectionId === sections[next].id);
-            if (first >= 0) setQIdx(first);
-          } else {
-            finish('time');
-          }
-        } else {
-          setSectionLeft((prev) => ({ ...prev, [section.id]: prev[section.id] - 1 }));
         }
       }
     }, 1000);

@@ -1,4 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108" font-family="Inter, system-ui, sans-serif">
-  <rect width="108" height="108" fill="#ffffff"/>
-  <rect x="10" y="10" width="88" height="88" fill="#fff" stroke="#161822" stroke-width="1.5"/><polygon points="26,19 19,31 33,31" fill="none" stroke="#161822" stroke-width="1.6"/><text x="42" y="47" text-anchor="middle" font-size="14" font-weight="600" fill="#161822">U</text><rect x="52" y="52" width="12" height="12" fill="none" stroke="#161822" stroke-width="1.6"/><text x="72" y="79" text-anchor="middle" font-size="14" font-weight="600" fill="#161822">L</text><path d="M 77 90 A 7 7 0 0 1 91 90 Z" fill="none" stroke="#161822" stroke-width="1.6"/>
-</svg>
