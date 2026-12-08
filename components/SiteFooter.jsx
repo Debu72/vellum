@@ -7,7 +7,7 @@ export default function SiteFooter() {
       <div className="site-footer-inner">
         <div className="footer-left">
           <Link href="/exams" className="footer-brand">
-            <span className="brand-mark" />
+            <img src="/logo.jpg" alt="Vellum" className="brand-logo brand-logo-sm" />
             <span>Vellum</span>
           </Link>
           <span className="footer-sep" aria-hidden="true" />

@@ -73,7 +73,7 @@ export default function SiteHeader({ searchQuery, onSearchChange }) {
     <header className="nav">
       <div className="nav-inner">
         <Link href="/exams" className="brand">
-          <span className="brand-mark" />
+          <img src="/logo.jpg" alt="Vellum" className="brand-logo" />
           Vellum
         </Link>
 

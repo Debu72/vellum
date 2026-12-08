@@ -77,7 +77,7 @@ export default function LoginPage() {
       <aside className="auth-left">
         <div className="auth-left-top">
           <div className="brand brand-invert">
-            <span className="brand-mark" />
+            <img src="/logo.jpg" alt="Vellum" className="brand-logo" />
             Vellum
           </div>
         </div>
@@ -161,7 +161,7 @@ export default function LoginPage() {
         </div>
         <form className="auth-form" onSubmit={submit}>
           <div className="auth-mobile-welcome" aria-hidden="true">
-            <span className="brand-mark" />
+            <img src="/logo.jpg" alt="" className="brand-logo brand-logo-sm" />
             <span className="mono">Timed mocks · MSQ · Sectional analytics</span>
           </div>
           <div className="auth-form-head">

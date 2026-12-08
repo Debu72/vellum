@@ -166,11 +166,18 @@ input, select, textarea { font: inherit; color: inherit; }
   flex: none;
 }
 .brand-invert { color: #f7f4ec; }
-.brand-mark {
-  width: 10px;
-  height: 10px;
-  background: linear-gradient(135deg, var(--accent), var(--amber));
+.brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
   display: block;
+  flex: none;
+}
+.brand-logo-sm {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
 }
 
 .theme-toggle {
