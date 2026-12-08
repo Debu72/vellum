@@ -79,7 +79,8 @@ export default function AccountPage() {
               No attempts yet. Your record starts with the first paper.
             </p>
           ) : (
-            <table className="table">
+            <div className="table-wrap">
+              <table className="table">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -119,7 +120,8 @@ export default function AccountPage() {
                   );
                 })}
               </tbody>
-            </table>
+              </table>
+            </div>
           )}
         </section>
       </main>

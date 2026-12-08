@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { scoreQuestion } from '@/lib/data';
 import { fmtTime } from '@/lib/format';
+import { ThemeToggle } from '@/lib/theme';
 
 const hasAnswer = (val) => (Array.isArray(val) ? val.length > 0 : val != null);
 
@@ -15,8 +16,14 @@ export default function QuizRunner({ paper }) {
 
   const questions = paper.questions;
   const sections = paper.sections;
+  const allowSectional =
+    paper.examId !== 'wbjeca' &&
+    sections.length > 1 &&
+    sections.some((s) => s.durationMin < paper.durationMin);
 
-  const [mode, setMode] = useState(paper.timerMode); // 'total' | 'sectional'
+  const [mode, setMode] = useState(
+    allowSectional ? paper.timerMode : 'total'
+  ); // 'total' | 'sectional'
   const [secIdx, setSecIdx] = useState(0);
   const [qIdx, setQIdx] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -195,22 +202,24 @@ export default function QuizRunner({ paper }) {
         </div>
 
         <div className="qz-mid">
-          <div className="seg">
-            <button
-              className={mode === 'total' ? 'on' : ''}
-              onClick={() => setMode('total')}
-              title="One timer for the whole paper"
-            >
-              Total
-            </button>
-            <button
-              className={mode === 'sectional' ? 'on' : ''}
-              onClick={() => setMode('sectional')}
-              title="Independent timer per section"
-            >
-              Sectional
-            </button>
-          </div>
+          {allowSectional && (
+            <div className="seg">
+              <button
+                className={mode === 'total' ? 'on' : ''}
+                onClick={() => setMode('total')}
+                title="One timer for the whole paper"
+              >
+                Total
+              </button>
+              <button
+                className={mode === 'sectional' ? 'on' : ''}
+                onClick={() => setMode('sectional')}
+                title="Independent timer per section"
+              >
+                Sectional
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="qz-right">
@@ -221,13 +230,16 @@ export default function QuizRunner({ paper }) {
             <span className="t-val">{fmtTime(remaining)}</span>
           </div>
 
-          <button className="btn btn-primary" onClick={() => setConfirmOpen(true)}>
+          <ThemeToggle />
+
+          <button className="btn btn-primary qz-submit-btn" onClick={() => setConfirmOpen(true)}>
             Submit
           </button>
 
           <button
             className="btn btn-ghost qz-nav-toggle"
             onClick={() => setNavOpen((v) => !v)}
+            aria-label="Open question navigator"
           >
             ☰
           </button>
@@ -323,6 +335,14 @@ export default function QuizRunner({ paper }) {
           </div>
         </main>
 
+        {navOpen && (
+          <div
+            className="qz-nav-backdrop"
+            onClick={() => setNavOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+
         <aside className={`qz-nav ${navOpen ? 'open' : ''}`}>
           <div className="qz-nav-head">
             <span className="eyebrow">Navigator</span>
@@ -331,14 +351,43 @@ export default function QuizRunner({ paper }) {
             </button>
           </div>
 
+          {allowSectional && (
+            <div className="qz-nav-mode">
+              <span className="qz-nav-mode-label mono">Timer mode</span>
+              <div className="seg seg-full">
+                <button
+                  type="button"
+                  className={mode === 'total' ? 'on' : ''}
+                  onClick={() => setMode('total')}
+                >
+                  Total ({fmtTime(totalLeft)})
+                </button>
+                <button
+                  type="button"
+                  className={mode === 'sectional' ? 'on' : ''}
+                  onClick={() => setMode('sectional')}
+                >
+                  Sectional
+                </button>
+              </div>
+            </div>
+          )}
+
           {sections.map((s, si) => (
             <div key={s.id} className="qz-nav-section">
-              <div className="qz-nav-sec-head">
+              <button
+                type="button"
+                className={`qz-nav-sec-head qz-nav-sec-btn ${si === secIdx ? 'on' : ''}`}
+                onClick={() => {
+                  jumpToSection(si);
+                  setNavOpen(false);
+                }}
+              >
                 <span>{s.name}</span>
                 {mode === 'sectional' && (
                   <span className="mono">{fmtTime(sectionLeft[s.id])}</span>
                 )}
-              </div>
+              </button>
               <div className="qz-nav-grid">
                 {questions.map(
                   (q, index) =>

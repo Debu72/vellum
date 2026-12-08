@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { fetchExams } from '@/lib/data';
 import { initials } from '@/lib/format';
+import { ThemeToggle } from '@/lib/theme';
 
 export default function SiteHeader({ searchQuery, onSearchChange }) {
   const { user, signOut } = useAuth();
@@ -146,6 +147,7 @@ export default function SiteHeader({ searchQuery, onSearchChange }) {
         </div>
 
         <div className="nav-right">
+          <ThemeToggle />
           {user && (
             <Link
               href="/account"

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { fetchArchiveStats } from '@/lib/data';
+import { ThemeToggle } from '@/lib/theme';
 
 export default function LoginPage() {
   const { user, ready, signIn, signUp } = useAuth();
@@ -91,6 +92,48 @@ export default function LoginPage() {
             A quiet place to practise the real thing — sectioned timers, an
             honest navigator, and a record of every attempt you have ever made.
           </p>
+
+          <div className="auth-showcase" aria-hidden="true">
+            <div className="auth-card auth-card-1">
+              <div className="auth-card-head">
+                <span className="auth-dot auth-dot-cobalt" />
+                <span className="mono">Synced Timers</span>
+                <span className="mono auth-card-tag">15:00 · 60:00</span>
+              </div>
+              <div className="auth-bars">
+                <span className="auth-bar-track"><i className="auth-bar-fill fill-cobalt" /></span>
+                <span className="auth-bar-track"><i className="auth-bar-fill fill-amber" /></span>
+              </div>
+            </div>
+
+            <div className="auth-card auth-card-2">
+              <div className="auth-card-head">
+                <span className="auth-dot auth-dot-plum" />
+                <span className="mono">MSQ &amp; Partial Scoring</span>
+                <span className="mono auth-card-tag">+2.0</span>
+              </div>
+              <div className="auth-chips-row">
+                <span className="auth-mini-opt on">A ✓</span>
+                <span className="auth-mini-opt">B</span>
+                <span className="auth-mini-opt on">C ✓</span>
+                <span className="auth-mini-opt">D</span>
+              </div>
+            </div>
+
+            <div className="auth-card auth-card-3">
+              <div className="auth-card-head">
+                <span className="auth-dot auth-dot-ok" />
+                <span className="mono">Sectional Review</span>
+                <span className="mono auth-card-tag">✓ 84%</span>
+              </div>
+              <div className="auth-spark">
+                <span className="sp sp-1" />
+                <span className="sp sp-2" />
+                <span className="sp sp-3" />
+                <span className="sp sp-4" />
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="auth-left-bottom">
@@ -112,7 +155,14 @@ export default function LoginPage() {
       </aside>
 
       <main className="auth-right">
+        <div className="auth-theme-wrap">
+          <ThemeToggle />
+        </div>
         <form className="auth-form" onSubmit={submit}>
+          <div className="auth-mobile-welcome" aria-hidden="true">
+            <span className="brand-mark" />
+            <span className="mono">Timed mocks · MSQ · Sectional analytics</span>
+          </div>
           <div className="auth-form-head">
             <p className="eyebrow">{mode === 'signin' ? 'Welcome back' : 'Get started'}</p>
             <h2 className="display-3">

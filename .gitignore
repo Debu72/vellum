@@ -20,6 +20,9 @@
 # production
 /build
 
+# resources
+/supabase/resources
+
 # misc
 .DS_Store
 *.pem

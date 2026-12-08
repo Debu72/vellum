@@ -338,7 +338,8 @@ export default function AdminPage() {
           ) : papers.length === 0 ? (
             <p className="empty">No papers found. Click “+ New paper” to create one.</p>
           ) : (
-            <table className="table">
+            <div className="table-wrap">
+              <table className="table">
               <thead>
                 <tr>
                   <th>Exam</th>
@@ -371,7 +372,8 @@ export default function AdminPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+            </div>
           )}
         </section>
       </main>
