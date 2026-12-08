@@ -34,6 +34,7 @@ export default function QuizRunner({ paper }) {
   );
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [openInfoSec, setOpenInfoSec] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
@@ -71,6 +72,38 @@ export default function QuizRunner({ paper }) {
       else copy[q.id] = nextArr;
       return copy;
     });
+  };
+
+  const clearResponse = () => {
+    setAnswers((prev) => {
+      if (!(current.id in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[current.id];
+      return copy;
+    });
+  };
+
+  const goByIndex = (targetIdx) => {
+    const clamped = Math.max(0, Math.min(questions.length - 1, targetIdx));
+    setQIdx(clamped);
+    const targetQ = questions[clamped];
+    if (targetQ) {
+      const targetSec = sections.findIndex((s) => s.id === targetQ.sectionId);
+      if (targetSec >= 0) setSecIdx(targetSec);
+    }
+  };
+
+  const handleSaveAndNext = () => {
+    if (qIdx < questions.length - 1) {
+      goByIndex(qIdx + 1);
+    }
+  };
+
+  const handleMarkAndNext = () => {
+    setMarked((prev) => ({ ...prev, [current.id]: true }));
+    if (qIdx < questions.length - 1) {
+      goByIndex(qIdx + 1);
+    }
   };
 
   /* ------------------------------------------------------------- finishing */
@@ -184,12 +217,43 @@ export default function QuizRunner({ paper }) {
     if (first >= 0) setQIdx(first);
   };
 
+  const getSectionStats = (sectionId) => {
+    const qs = questions.filter((q) => q.sectionId === sectionId);
+    let answeredOnly = 0;
+    let answeredMarked = 0;
+    let markedOnly = 0;
+    let notAnswered = 0;
+    for (const q of qs) {
+      const isAns = hasAnswer(answers[q.id]);
+      const isMark = Boolean(marked[q.id]);
+      if (isAns && isMark) answeredMarked += 1;
+      else if (isAns) answeredOnly += 1;
+      else if (isMark) markedOnly += 1;
+      else notAnswered += 1;
+    }
+    return {
+      total: qs.length,
+      attempted: answeredOnly + answeredMarked,
+      notAttempted: markedOnly + notAnswered,
+      answeredOnly,
+      answeredMarked,
+      markedOnly,
+      notAnswered,
+    };
+  };
+
   const tileClass = (q, index) => {
     const classes = ['tile'];
-    if (hasAnswer(answers[q.id])) classes.push('answered');
+    const isAns = hasAnswer(answers[q.id]);
+    const isMark = Boolean(marked[q.id]);
+    if (isAns && isMark) classes.push('ans-marked');
+    else if (isAns) classes.push('answered');
+    else if (isMark) classes.push('marked-only');
     if (index === qIdx) classes.push('current');
     return classes.join(' ');
   };
+
+  const currentAnswered = hasAnswer(answers[current.id]);
 
   return (
     <div className="qz" style={{ '--exam-accent': paper.accentColor || '#2952cc' }}>
@@ -232,106 +296,169 @@ export default function QuizRunner({ paper }) {
 
           <ThemeToggle />
 
-          <button className="btn btn-primary qz-submit-btn" onClick={() => setConfirmOpen(true)}>
-            Submit
-          </button>
-
           <button
-            className="btn btn-ghost qz-nav-toggle"
+            className={`btn btn-ghost qz-nav-toggle ${navOpen ? 'is-open' : ''}`}
             onClick={() => setNavOpen((v) => !v)}
-            aria-label="Open question navigator"
+            aria-label={navOpen ? 'Close question navigator' : 'Open question navigator'}
+            aria-expanded={navOpen}
           >
-            ☰
+            <span className="burger" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
           </button>
         </div>
       </header>
 
       <div className="qz-body">
         <main className="qz-main">
-          {mode === 'sectional' && (
+          {sections.length > 0 && (
             <div className="sec-strip">
-              {sections.map((s, si) => (
-                <button
-                  key={s.id}
-                  className={`sec-tab ${si === secIdx ? 'on' : ''}`}
-                  onClick={() => jumpToSection(si)}
-                >
-                  <span className="n">{s.name}</span>
-                  <span className="v">{fmtTime(sectionLeft[s.id])}</span>
-                </button>
-              ))}
+              {sections.map((s, si) => {
+                const stats = getSectionStats(s.id);
+                const infoOpen = openInfoSec === s.id;
+                return (
+                  <div
+                    key={s.id}
+                    className={`sec-tab-wrap ${si === secIdx ? 'on' : ''}`}
+                    onMouseLeave={() => infoOpen && setOpenInfoSec(null)}
+                  >
+                    <button
+                      type="button"
+                      className={`sec-tab ${si === secIdx ? 'on' : ''}`}
+                      onClick={() => jumpToSection(si)}
+                    >
+                      <span className="n">{s.name}</span>
+                      <span className="v">
+                        {mode === 'sectional'
+                          ? fmtTime(sectionLeft[s.id])
+                          : `${stats.attempted}/${stats.total} done`}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="sec-info-btn mono"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenInfoSec((cur) => (cur === s.id ? null : s.id));
+                      }}
+                      onMouseEnter={() => setOpenInfoSec(s.id)}
+                      aria-label={`Section summary for ${s.name}`}
+                      title="Section summary"
+                    >
+                      i
+                    </button>
+
+                    {infoOpen && (
+                      <div className="sec-info-pop" role="tooltip">
+                        <div className="sec-info-title mono">{s.name}</div>
+                        <div className="sec-info-row">
+                          <span><i className="sw answered" /> Attempted</span>
+                          <span className="mono">{stats.attempted}</span>
+                        </div>
+                        <div className="sec-info-row">
+                          <span><i className="sw" /> Not attempted</span>
+                          <span className="mono">{stats.notAttempted}</span>
+                        </div>
+                        <div className="sec-info-row">
+                          <span><i className="sw marked-only" /> Marked only</span>
+                          <span className="mono">{stats.markedOnly}</span>
+                        </div>
+                        <div className="sec-info-row">
+                          <span><i className="sw ans-marked" /> Ans &amp; Marked</span>
+                          <span className="mono">{stats.answeredMarked}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
-          <div className="qz-q-head">
-            <span className="mono">
-              Question {String(qIdx + 1).padStart(2, '0')}
-            </span>
-            <span className="mono muted">/ {questions.length}</span>
-            <span className="pill">{sections.find((s) => s.id === current.sectionId)?.name}</span>
-            {current.isMsq && <span className="pill pill-msq">MSQ · Multi-select</span>}
-            {current.isMsq && <span className="pill">+{current.marks} · no −ve</span>}
-            {marked[current.id] && <span className="pill pill-accent">Marked</span>}
-          </div>
-
-          <h2 className="qz-q-text">{current.text}</h2>
-
-          {current.imageUrl && (
-            <div className="qz-q-media">
-              <img src={current.imageUrl} alt="Question figure" className="qz-q-img" />
+          <div className="qz-q-scroll">
+            <div className="qz-q-head">
+              <span className="mono">
+                Question {String(qIdx + 1).padStart(2, '0')}
+              </span>
+              <span className="mono muted">/ {questions.length}</span>
+              <span className="pill">{sections.find((s) => s.id === current.sectionId)?.name}</span>
+              {current.isMsq && <span className="pill pill-msq">MSQ · Multi-select</span>}
+              {current.isMsq && <span className="pill">+{current.marks} · no −ve</span>}
+              {marked[current.id] && <span className="pill pill-accent">Marked</span>}
             </div>
-          )}
 
-          <div className="qz-options">
-            {current.options.map((opt, i) => {
-              const optImg = current.optionImages?.[i];
-              const selected = isOptionSelected(current, i);
-              return (
-                <button
-                  key={i}
-                  className={`qz-opt ${selected ? 'sel' : ''}`}
-                  onClick={() => handleOptionClick(current, i)}
-                >
-                  <span className={`qz-opt-key mono ${current.isMsq ? 'msq' : ''}`}>
-                    {current.isMsq && selected ? '✓' : 'ABCD'[i]}
-                  </span>
-                  {optImg ? (
-                    <img src={optImg} alt={`Option ${'ABCD'[i]}`} className="qz-opt-img" />
-                  ) : (
-                    <span>{opt}</span>
-                  )}
-                </button>
-              );
-            })}
+            <h2 className="qz-q-text">{current.text}</h2>
+
+            {current.imageUrl && (
+              <div className="qz-q-media">
+                <img src={current.imageUrl} alt="Question figure" className="qz-q-img" />
+              </div>
+            )}
+
+            <div className="qz-options">
+              {current.options.map((opt, i) => {
+                const optImg = current.optionImages?.[i];
+                const selected = isOptionSelected(current, i);
+                return (
+                  <button
+                    key={i}
+                    className={`qz-opt ${selected ? 'sel' : ''}`}
+                    onClick={() => handleOptionClick(current, i)}
+                  >
+                    <span className={`qz-opt-key mono ${current.isMsq ? 'msq' : ''}`}>
+                      {current.isMsq && selected ? '✓' : 'ABCD'[i]}
+                    </span>
+                    {optImg ? (
+                      <img src={optImg} alt={`Option ${'ABCD'[i]}`} className="qz-opt-img" />
+                    ) : (
+                      <span>{opt}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="qz-actions">
-            <button
-              className="btn btn-ghost"
-              disabled={qIdx === 0}
-              onClick={() => setQIdx((i) => Math.max(0, i - 1))}
-            >
-              ← Previous
-            </button>
+            <div className="qz-act-group">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={handleMarkAndNext}
+              >
+                Mark for Review &amp; Next
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={!currentAnswered}
+                onClick={clearResponse}
+              >
+                Clear Response
+              </button>
+            </div>
 
-            <button
-              className="btn btn-ghost"
-              onClick={() =>
-                setMarked((prev) => ({ ...prev, [current.id]: !prev[current.id] }))
-              }
-            >
-              {marked[current.id] ? 'Unmark' : 'Mark for review'}
-            </button>
-
-            <span className="spacer" />
-
-            <button
-              className="btn"
-              disabled={qIdx === questions.length - 1}
-              onClick={() => setQIdx((i) => Math.min(questions.length - 1, i + 1))}
-            >
-              Next →
-            </button>
+            <div className="qz-act-group qz-act-right">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={qIdx === 0}
+                onClick={() => goByIndex(qIdx - 1)}
+              >
+                ← Previous
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={qIdx === questions.length - 1}
+                onClick={handleSaveAndNext}
+              >
+                Save &amp; Next →
+              </button>
+            </div>
           </div>
         </main>
 
@@ -344,84 +471,101 @@ export default function QuizRunner({ paper }) {
         )}
 
         <aside className={`qz-nav ${navOpen ? 'open' : ''}`}>
-          <div className="qz-nav-head">
-            <span className="eyebrow">Navigator</span>
-            <button className="qz-nav-close" onClick={() => setNavOpen(false)}>
-              ×
-            </button>
-          </div>
-
-          {allowSectional && (
-            <div className="qz-nav-mode">
-              <span className="qz-nav-mode-label mono">Timer mode</span>
-              <div className="seg seg-full">
-                <button
-                  type="button"
-                  className={mode === 'total' ? 'on' : ''}
-                  onClick={() => setMode('total')}
-                >
-                  Total ({fmtTime(totalLeft)})
-                </button>
-                <button
-                  type="button"
-                  className={mode === 'sectional' ? 'on' : ''}
-                  onClick={() => setMode('sectional')}
-                >
-                  Sectional
-                </button>
-              </div>
-            </div>
-          )}
-
-          {sections.map((s, si) => (
-            <div key={s.id} className="qz-nav-section">
-              <button
-                type="button"
-                className={`qz-nav-sec-head qz-nav-sec-btn ${si === secIdx ? 'on' : ''}`}
-                onClick={() => {
-                  jumpToSection(si);
-                  setNavOpen(false);
-                }}
-              >
-                <span>{s.name}</span>
-                {mode === 'sectional' && (
-                  <span className="mono">{fmtTime(sectionLeft[s.id])}</span>
-                )}
+          <div className="qz-nav-scroll">
+            <div className="qz-nav-head">
+              <span className="eyebrow">Navigator</span>
+              <button className="qz-nav-close" onClick={() => setNavOpen(false)}>
+                ×
               </button>
-              <div className="qz-nav-grid">
-                {questions.map(
-                  (q, index) =>
-                    q.sectionId === s.id && (
-                      <button
-                        key={q.id}
-                        className={tileClass(q, index)}
-                        onClick={() => goTo(index, si)}
-                      >
-                        {index + 1}
-                        {marked[q.id] && <span className="mark" />}
-                      </button>
-                    )
-                )}
+            </div>
+
+            {allowSectional && (
+              <div className="qz-nav-mode">
+                <span className="qz-nav-mode-label mono">Timer mode</span>
+                <div className="seg seg-full">
+                  <button
+                    type="button"
+                    className={mode === 'total' ? 'on' : ''}
+                    onClick={() => setMode('total')}
+                  >
+                    Total ({fmtTime(totalLeft)})
+                  </button>
+                  <button
+                    type="button"
+                    className={mode === 'sectional' ? 'on' : ''}
+                    onClick={() => setMode('sectional')}
+                  >
+                    Sectional
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {sections.map((s, si) => (
+              <div key={s.id} className="qz-nav-section">
+                <button
+                  type="button"
+                  className={`qz-nav-sec-head qz-nav-sec-btn ${si === secIdx ? 'on' : ''}`}
+                  onClick={() => {
+                    jumpToSection(si);
+                    setNavOpen(false);
+                  }}
+                >
+                  <span>{s.name}</span>
+                  {mode === 'sectional' && (
+                    <span className="mono">{fmtTime(sectionLeft[s.id])}</span>
+                  )}
+                </button>
+                <div className="qz-nav-grid">
+                  {questions.map(
+                    (q, index) =>
+                      q.sectionId === s.id && (
+                        <button
+                          key={q.id}
+                          className={tileClass(q, index)}
+                          onClick={() => goTo(index, si)}
+                        >
+                          {index + 1}
+                          {hasAnswer(answers[q.id]) && marked[q.id] && (
+                            <span className="mark-dot" aria-hidden="true" />
+                          )}
+                        </button>
+                      )
+                  )}
+                </div>
+              </div>
+            ))}
+
+            <div className="qz-legend">
+              <span><i className="sw answered" /> Answered</span>
+              <span><i className="sw ans-marked" /> Ans &amp; Marked</span>
+              <span><i className="sw marked-only" /> Marked</span>
+              <span><i className="sw" /> Not Answered</span>
+            </div>
+
+            <div className="qz-nav-foot">
+              <div className="row">
+                <span>Answered</span>
+                <span className="mono">{answeredCount} / {questions.length}</span>
+              </div>
+              <div className="row">
+                <span>Marked</span>
+                <span className="mono">{markedCount}</span>
               </div>
             </div>
-          ))}
-
-          <div className="qz-legend">
-            <span><i className="sw answered" /> Answered</span>
-            <span><i className="sw current" /> Current</span>
-            <span><i className="sw marked" /> Marked</span>
-            <span><i className="sw" /> Untouched</span>
           </div>
 
-          <div className="qz-nav-foot">
-            <div className="row">
-              <span>Answered</span>
-              <span className="mono">{answeredCount} / {questions.length}</span>
-            </div>
-            <div className="row">
-              <span>Marked</span>
-              <span className="mono">{markedCount}</span>
-            </div>
+          <div className="qz-nav-submit">
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={() => {
+                setNavOpen(false);
+                setConfirmOpen(true);
+              }}
+            >
+              Submit
+            </button>
           </div>
         </aside>
       </div>

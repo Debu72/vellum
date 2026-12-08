@@ -156,7 +156,13 @@ export default function SiteHeader({ searchQuery, onSearchChange }) {
               }`}
               title="Open account & attempt history"
             >
-              <span className="avatar">{initials(user.name)}</span>
+              <span className="avatar">
+                {user.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={user.name} className="avatar-img" />
+                ) : (
+                  initials(user.name)
+                )}
+              </span>
               <span className="user-name">{user.name}</span>
               <span className="pill pill-role">{user.role}</span>
             </Link>

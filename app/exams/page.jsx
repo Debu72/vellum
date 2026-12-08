@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import SiteHeader from '@/components/SiteHeader';
+import SiteFooter from '@/components/SiteFooter';
 import Guard from '@/components/Guard';
 import { fetchExams } from '@/lib/data';
 
@@ -123,6 +124,7 @@ function ExamsContent() {
           </div>
         )}
       </main>
+      <SiteFooter />
     </Guard>
   );
 }

@@ -1,6 +1,7 @@
 // app/account/page.jsx
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import SiteHeader from '@/components/SiteHeader';
 import Guard from '@/components/Guard';
@@ -8,7 +9,15 @@ import { useAuth } from '@/lib/auth';
 import { fmtDate, fmtTime, initials } from '@/lib/format';
 
 export default function AccountPage() {
-  const { user, attempts, attemptsLoading } = useAuth();
+  const { user, attempts, attemptsLoading, updateProfile } = useAuth();
+
+  const [editing, setEditing] = useState(false);
+  const [nameInput, setNameInput] = useState('');
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [profileErr, setProfileErr] = useState('');
+  const [profileMsg, setProfileMsg] = useState('');
 
   const scored = attempts.map((a) =>
     a.total ? Math.round((a.correct / a.total) * 100) : 0
@@ -19,6 +28,42 @@ export default function AccountPage() {
   const best = scored.length ? Math.max(...scored) : 0;
   const totalTime = attempts.reduce((x, a) => x + (a.durationUsed || 0), 0);
 
+  const openEdit = () => {
+    setNameInput(user?.name || '');
+    setAvatarFile(null);
+    setPreviewUrl('');
+    setProfileErr('');
+    setProfileMsg('');
+    setEditing((v) => !v);
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setProfileErr('');
+    setProfileMsg('');
+    try {
+      await updateProfile({ name: nameInput, avatarFile });
+      setEditing(false);
+      setAvatarFile(null);
+      setPreviewUrl('');
+      setProfileMsg('Profile updated.');
+    } catch (err) {
+      setProfileErr(err?.message || 'Could not update profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const displayAvatar = previewUrl || user?.avatarUrl;
+
   return (
     <Guard>
       <SiteHeader />
@@ -28,7 +73,13 @@ export default function AccountPage() {
         </Link>
 
         <header className="profile-head">
-          <div className="profile-avatar">{initials(user?.name)}</div>
+          <div className="profile-avatar">
+            {displayAvatar ? (
+              <img src={displayAvatar} alt={user?.name || 'Profile'} className="profile-avatar-img" />
+            ) : (
+              initials(user?.name)
+            )}
+          </div>
           <div className="profile-meta">
             <p className="eyebrow">Account &amp; History</p>
             <h1 className="display-2">{user?.name}</h1>
@@ -36,14 +87,63 @@ export default function AccountPage() {
               {user?.email} · <span className="pill pill-role">{user?.role}</span>
             </p>
           </div>
-          {user?.role === 'admin' && (
-            <div className="profile-actions">
+          <div className="profile-actions">
+            <button type="button" className="btn btn-ghost btn-xs" onClick={openEdit}>
+              {editing ? 'Cancel' : 'Edit profile'}
+            </button>
+            {user?.role === 'admin' && (
               <Link href="/admin" className="btn btn-primary btn-xs">
                 Admin console →
               </Link>
-            </div>
-          )}
+            )}
+          </div>
         </header>
+
+        {profileMsg && !editing && (
+          <p className="auth-hint auth-notice" role="status" style={{ marginTop: 0, marginBottom: 20 }}>
+            {profileMsg}
+          </p>
+        )}
+
+        {editing && (
+          <form className="admin-panel profile-edit-panel" onSubmit={handleSaveProfile}>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="profile-name">Display name</label>
+                <input
+                  id="profile-name"
+                  className="input"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Your name"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="profile-avatar-file">Profile picture</label>
+                <input
+                  id="profile-avatar-file"
+                  className="input input-file"
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                />
+              </div>
+            </div>
+
+            {profileErr && (
+              <p className="auth-hint auth-error" role="alert" style={{ marginTop: 0, marginBottom: 14 }}>
+                {profileErr}
+              </p>
+            )}
+
+            <div className="admin-actions">
+              <button type="submit" className="btn btn-primary btn-xs" disabled={saving}>
+                {saving ? 'Saving…' : 'Save profile'}
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="stat-grid">
           <div className="stat stat-cobalt">
@@ -68,7 +168,7 @@ export default function AccountPage() {
           <div className="block-head">
             <p className="eyebrow">Attempt history</p>
             <Link href="/exams" className="btn btn-ghost btn-xs">
-              Sit a new paper →
+              Set a new paper →
             </Link>
           </div>
 
@@ -81,45 +181,45 @@ export default function AccountPage() {
           ) : (
             <div className="table-wrap">
               <table className="table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Paper</th>
-                  <th>Score</th>
-                  <th>Time</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {attempts.map((a) => {
-                  const pct = a.total ? Math.round((a.correct / a.total) * 100) : 0;
-                  return (
-                    <tr key={a.id}>
-                      <td className="mono muted">{fmtDate(a.submittedAt)}</td>
-                      <td>
-                        <span className="row-title">{a.paperTitle}</span>
-                        <span className="row-sub mono">
-                          {a.examName} · {a.year}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="score-cell">
-                          <div className="bar bar-sm">
-                            <span className="ok" style={{ width: `${pct}%` }} />
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Paper</th>
+                    <th>Score</th>
+                    <th>Time</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {attempts.map((a) => {
+                    const pct = a.total ? Math.round((a.correct / a.total) * 100) : 0;
+                    return (
+                      <tr key={a.id}>
+                        <td className="mono muted">{fmtDate(a.submittedAt)}</td>
+                        <td>
+                          <span className="row-title">{a.paperTitle}</span>
+                          <span className="row-sub mono">
+                            {a.examName} · {a.year}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="score-cell">
+                            <div className="bar bar-sm">
+                              <span className="ok" style={{ width: `${pct}%` }} />
+                            </div>
+                            <span className="mono">{pct}%</span>
                           </div>
-                          <span className="mono">{pct}%</span>
-                        </div>
-                      </td>
-                      <td className="mono muted">{fmtTime(a.durationUsed || 0)}</td>
-                      <td className="ta-right">
-                        <Link href={`/results/${a.id}`} className="paper-go">
-                          Review →
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
+                        </td>
+                        <td className="mono muted">{fmtTime(a.durationUsed || 0)}</td>
+                        <td className="ta-right">
+                          <Link href={`/results/${a.id}`} className="paper-go">
+                            Review →
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
               </table>
             </div>
           )}

@@ -19,6 +19,7 @@ function mapSupabaseUser(sbUser) {
     name,
     email,
     role,
+    avatarUrl: meta.avatar_url || null,
   };
 }
 
@@ -144,6 +145,44 @@ export function AuthProvider({ children }) {
     setAttempts([]);
   }, []);
 
+  const updateProfile = useCallback(
+    async ({ name, avatarFile }) => {
+      if (!user?.id) throw new Error('Not signed in');
+
+      let nextAvatarUrl = user.avatarUrl || null;
+      if (avatarFile) {
+        const ext = (avatarFile.name?.split('.').pop() || 'png').replace(/[^a-z0-9]/gi, '');
+        const filePath = `${user.id}/avatar-${Date.now()}.${ext || 'png'}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('profile pic')
+          .upload(filePath, avatarFile, {
+            cacheControl: '3600',
+            upsert: true,
+          });
+        if (uploadErr) throw uploadErr;
+
+        const { data: pub } = supabase.storage
+          .from('profile pic')
+          .getPublicUrl(filePath);
+        nextAvatarUrl = pub?.publicUrl || nextAvatarUrl;
+      }
+
+      const nextName = (name || '').trim() || user.name;
+      const { data, error } = await supabase.auth.updateUser({
+        data: {
+          name: nextName,
+          avatar_url: nextAvatarUrl,
+        },
+      });
+      if (error) throw error;
+
+      const mapped = mapSupabaseUser(data.user);
+      setUser(mapped);
+      return mapped;
+    },
+    [user]
+  );
+
   const saveAttempt = useCallback(
     async (attempt) => {
       if (!user?.id) throw new Error('Not signed in');
@@ -192,6 +231,7 @@ export function AuthProvider({ children }) {
         signIn,
         signUp,
         signOut,
+        updateProfile,
         saveAttempt,
       }}
     >
