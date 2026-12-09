@@ -127,7 +127,7 @@ export default function QuizRunner({ paper }) {
         examName: paper.examName,
         paperTitle: paper.title,
         year: paper.year,
-        difficulty: paper.difficulty,
+        tier: paper.tier || null,
         submittedAt: Date.now(),
         reason,
         durationUsed: Math.round((Date.now() - startedAt.current) / 1000),
@@ -260,7 +260,7 @@ export default function QuizRunner({ paper }) {
       <header className="qz-top">
         <div className="qz-left">
           <span className="qz-exam mono">
-            {paper.examCode} · {paper.year} · {paper.difficulty}
+            {paper.examCode} · {paper.year}{paper.tier ? ` · ${paper.tier}` : ''}
           </span>
           <span className="qz-title">{paper.title}</span>
         </div>

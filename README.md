@@ -2,7 +2,7 @@
 
 **Sit the paper. Keep the record.**
 
-Vellum is a modern, editorial-grade Computer-Based Test (CBT) and examination practice platform built with **Next.js 16 (App Router + Turbopack)** and **Supabase**. It is designed for practising real competitive exams (such as **SSC CHSL**, **WBJEE JECA**, **GATE**, **UPSC**, **CAT**, and **NEET**) with synced timers, MSQ partial scoring, sectional analytics, and an admin authoring console.
+Vellum is a modern, editorial-grade Computer-Based Test (CBT) and examination practice platform built with **Next.js 16 (App Router + Turbopack)** and **Supabase**. It is designed for practising real competitive exams (such as **SSC CHSL**, **WBJEE JECA**, **JEE**, **NEET** and **CUET**) with synced timers, MSQ partial scoring, sectional analytics, and an admin authoring console.
 
 ---
 
@@ -49,6 +49,7 @@ Create a `.env.local` file in the project root:
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_or_anon_key
+ADMIN_SIGNUP_KEY=your_admin_signup_key
 ```
 
 ### 3. Set up the Supabase database & storage
@@ -75,8 +76,9 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ├── app/
 │   ├── account/         # Profile, avatar editing & attempt history
 │   ├── admin/           # Admin paper & question authoring console
-│   ├── exams/           # Examination archive & paper filters
-│   ├── login/           # Supabase Auth sign-in / sign-up
+│   ├── api/verify-admin/# Server-side admin sign-up key verification
+│   ├── exams/           # Examination archive & paper filters (by year & tier)
+│   ├── login/           # Supabase Auth sign-in / sign-up (with Admin Key check)
 │   ├── quiz/[paperId]/  # CBT exam runner page
 │   ├── results/[attemptId]/ # Sectional breakdown & review
 │   ├── globals.css      # Theme tokens, light/dark modes & responsive styles
@@ -99,4 +101,4 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Author
 
-Made with ❤️ by **Debajyoti Ghosh** — [GitHub (@Debu72)](https://github.com/Debu72)
+**Debajyoti Ghosh** — [GitHub (@Debu72)](https://github.com/Debu72)

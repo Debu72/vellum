@@ -31,7 +31,7 @@ function PaperEditorContent() {
           setSettings({
             title: loaded.title,
             year: loaded.year,
-            difficulty: loaded.difficulty,
+            tier: loaded.tier || '',
             timerMode: loaded.timerMode,
             durationMin: loaded.durationMin,
           });
@@ -171,16 +171,13 @@ function PaperEditorContent() {
                 />
               </div>
               <div className="field">
-                <label>Difficulty</label>
-                <select
+                <label>Tier (optional)</label>
+                <input
                   className="input"
-                  value={settings.difficulty}
-                  onChange={(e) => patchSettings({ difficulty: e.target.value })}
-                >
-                  <option>Easy</option>
-                  <option>Moderate</option>
-                  <option>Hard</option>
-                </select>
+                  placeholder="e.g. Tier I"
+                  value={settings.tier}
+                  onChange={(e) => patchSettings({ tier: e.target.value })}
+                />
               </div>
             </div>
 

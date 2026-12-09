@@ -16,7 +16,9 @@ export default function LoginPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [adminKey, setAdminKey] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showAdminKey, setShowAdminKey] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -53,6 +55,19 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
+      if (mode === 'signup' && role === 'admin') {
+        const check = await fetch('/api/verify-admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminKey }),
+        });
+        if (!check.ok) {
+          const data = await check.json().catch(() => ({}));
+          setError(data.error || 'Invalid admin key.');
+          return;
+        }
+      }
+
       const res =
         mode === 'signup'
           ? await signUp({ email, password, name, role })
@@ -208,6 +223,7 @@ export default function LoginPage() {
               id="email"
               className="input"
               type="email"
+              suppressHydrationWarning
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
@@ -223,6 +239,7 @@ export default function LoginPage() {
                 id="password"
                 className="input password-input"
                 type={showPassword ? 'text' : 'password'}
+                suppressHydrationWarning
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -252,6 +269,43 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {mode === 'signup' && role === 'admin' && (
+            <div className="field">
+              <label htmlFor="admin-key">Admin key</label>
+              <div className="password-wrap">
+                <input
+                  id="admin-key"
+                  className="input password-input"
+                  type={showAdminKey ? 'text' : 'password'}
+                  value={adminKey}
+                  onChange={(e) => setAdminKey(e.target.value)}
+                  placeholder="Enter admin key"
+                  autoComplete="off"
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-eye"
+                  onClick={() => setShowAdminKey((v) => !v)}
+                  aria-label={showAdminKey ? 'Hide admin key' : 'Show admin key'}
+                  title={showAdminKey ? 'Hide admin key' : 'Show admin key'}
+                >
+                  {showAdminKey ? (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  ) : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
           {mode === 'signup' && (
             <div className="field">
               <label>Account type</label>
@@ -262,7 +316,6 @@ export default function LoginPage() {
                   onClick={() => setRole('student')}
                 >
                   <span className="role-title">Student</span>
-                  <span className="role-sub">Attempt papers, track progress</span>
                 </button>
                 <button
                   type="button"
@@ -270,7 +323,6 @@ export default function LoginPage() {
                   onClick={() => setRole('admin')}
                 >
                   <span className="role-title">Administrator</span>
-                  <span className="role-sub">Author papers, set timers</span>
                 </button>
               </div>
             </div>

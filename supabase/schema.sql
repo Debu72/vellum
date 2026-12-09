@@ -18,7 +18,7 @@ create table if not exists public.papers (
   exam_id text not null references public.exams(id) on delete cascade,
   title text not null,
   year int not null,
-  difficulty text not null check (difficulty in ('Easy', 'Moderate', 'Hard')),
+  tier text,
   timer_mode text not null check (timer_mode in ('total', 'sectional')),
   duration_min int not null default 30,
   created_at timestamptz not null default now()
@@ -62,7 +62,7 @@ create table if not exists public.attempts (
   exam_name text not null,
   paper_title text not null,
   year int not null,
-  difficulty text not null,
+  tier text,
   submitted_at timestamptz not null default now(),
   reason text not null default 'manual',
   duration_used int not null default 0,
@@ -133,19 +133,19 @@ insert into public.exams (id, code, name, blurb, accent_color) values
   ('neet', 'NEET', 'NEET — Biology', 'Cell biology and human physiology. Recall-heavy, precision-scored.', '#6d3fc0')
 on conflict (id) do nothing;
 
-insert into public.papers (id, exam_id, title, year, difficulty, timer_mode, duration_min) values
-  ('gate-cs-2024', 'gate-cs', 'Full Length Paper', 2024, 'Hard', 'sectional', 50),
-  ('gate-cs-2023', 'gate-cs', 'Full Length Paper', 2023, 'Moderate', 'total', 45),
-  ('gate-cs-2022', 'gate-cs', 'Full Length Paper', 2022, 'Easy', 'total', 40),
-  ('upsc-2024', 'upsc-prelims', 'GS Paper I', 2024, 'Hard', 'sectional', 20),
-  ('upsc-2023', 'upsc-prelims', 'GS Paper I', 2023, 'Moderate', 'total', 20),
-  ('upsc-2022', 'upsc-prelims', 'GS Paper I', 2022, 'Moderate', 'total', 20),
-  ('cat-2024', 'cat', 'Sectional Test', 2024, 'Hard', 'sectional', 20),
-  ('cat-2023', 'cat', 'Sectional Test', 2023, 'Moderate', 'total', 20),
-  ('cat-2022', 'cat', 'Sectional Test', 2022, 'Easy', 'total', 18),
-  ('neet-2024', 'neet', 'Biology Section', 2024, 'Moderate', 'sectional', 20),
-  ('neet-2023', 'neet', 'Biology Section', 2023, 'Moderate', 'total', 20),
-  ('neet-2022', 'neet', 'Biology Section', 2022, 'Easy', 'total', 18)
+insert into public.papers (id, exam_id, title, year, tier, timer_mode, duration_min) values
+  ('gate-cs-2024', 'gate-cs', 'Full Length Paper', 2024, null, 'sectional', 50),
+  ('gate-cs-2023', 'gate-cs', 'Full Length Paper', 2023, null, 'total', 45),
+  ('gate-cs-2022', 'gate-cs', 'Full Length Paper', 2022, null, 'total', 40),
+  ('upsc-2024', 'upsc-prelims', 'GS Paper I', 2024, null, 'sectional', 20),
+  ('upsc-2023', 'upsc-prelims', 'GS Paper I', 2023, null, 'total', 20),
+  ('upsc-2022', 'upsc-prelims', 'GS Paper I', 2022, null, 'total', 20),
+  ('cat-2024', 'cat', 'Sectional Test', 2024, null, 'sectional', 20),
+  ('cat-2023', 'cat', 'Sectional Test', 2023, null, 'total', 20),
+  ('cat-2022', 'cat', 'Sectional Test', 2022, null, 'total', 18),
+  ('neet-2024', 'neet', 'Biology Section', 2024, null, 'sectional', 20),
+  ('neet-2023', 'neet', 'Biology Section', 2023, null, 'total', 20),
+  ('neet-2022', 'neet', 'Biology Section', 2022, null, 'total', 18)
 on conflict (id) do nothing;
 
 -- Seed sections and questions for each paper

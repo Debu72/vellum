@@ -53,7 +53,7 @@ function ExamsContent() {
           (p) =>
             p.title.toLowerCase().includes(q) ||
             String(p.year).includes(q) ||
-            p.difficulty.toLowerCase().includes(q)
+            (p.tier || '').toLowerCase().includes(q)
         )
     );
   }, [exams, query]);
@@ -67,12 +67,32 @@ function ExamsContent() {
           <h1 className="display-2">Examinations</h1>
           <p className="lede">
             {loading
-              ? 'Loading examinations from Supabase…'
+              ? 'Loading your examination tracks…'
               : exams.length > 0
-              ? `${exams.length} examination ${exams.length === 1 ? 'track' : 'tracks'} available. Choose one to drill into its years and difficulty tiers.`
+              ? `${exams.length} examination ${exams.length === 1 ? 'track' : 'tracks'} available. Choose one to drill into its years and available papers.`
               : 'No examinations found in the database yet.'}
           </p>
         </header>
+
+        {loading && (
+          <div className="exam-grid" aria-busy="true" aria-label="Loading examinations">
+            {[0, 1, 2, 3].map((n) => (
+              <div key={n} className="exam-card skel-card">
+                <div className="exam-card-top">
+                  <span className="skel" style={{ width: 64, height: 22 }} />
+                  <span className="skel" style={{ width: 22, height: 14 }} />
+                </div>
+                <span className="skel" style={{ width: '70%', height: 28 }} />
+                <span className="skel" style={{ width: '92%', height: 14 }} />
+                <span className="skel" style={{ width: '58%', height: 14 }} />
+                <div className="exam-card-meta">
+                  <span className="skel" style={{ width: 70, height: 12 }} />
+                  <span className="skel" style={{ width: 84, height: 12 }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {error && (
           <div className="db-banner" role="alert">

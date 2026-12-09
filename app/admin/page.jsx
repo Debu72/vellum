@@ -33,7 +33,7 @@ export default function AdminPage() {
     examId: '',
     title: '',
     year: 2026,
-    difficulty: 'Moderate',
+    tier: '',
     timerMode: 'total',
     durationMin: 30,
     sectionName: 'General',
@@ -277,18 +277,15 @@ export default function AdminPage() {
                   />
                 </div>
                 <div className="field">
-                  <label>Difficulty</label>
-                  <select
+                  <label>Tier (optional)</label>
+                  <input
                     className="input"
-                    value={paperForm.difficulty}
+                    placeholder="e.g. Tier I"
+                    value={paperForm.tier}
                     onChange={(e) =>
-                      setPaperForm((s) => ({ ...s, difficulty: e.target.value }))
+                      setPaperForm((s) => ({ ...s, tier: e.target.value }))
                     }
-                  >
-                    <option>Easy</option>
-                    <option>Moderate</option>
-                    <option>Hard</option>
-                  </select>
+                  />
                 </div>
                 <div className="field">
                   <label>Timer mode</label>
@@ -356,7 +353,7 @@ export default function AdminPage() {
                     <td>
                       <span className="row-title">{p.title}</span>
                       <span className="row-sub mono">
-                        {p.year} · {p.difficulty}
+                        {p.year}{p.tier ? ` · ${p.tier}` : ''}
                       </span>
                     </td>
                     <td className="mono">{p.questionCount}</td>
